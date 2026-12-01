@@ -1,24 +1,42 @@
 package services;
-import model.*; import Dao.*; import Configuracion.conexion; import java.sql.*; import java.math.*; import java.util.*;
+import model.*; import Dao.*; import Configuracion.conexion; import sesion.SesionUsuario;
+import java.sql.*; import java.math.*; import java.util.*;
 public class ImportacionCompraService {
- private void ok(ResultadoOperacion r){if(!r.isExitoso())throw new IllegalStateException(r.getMensaje());}
- public long confirmar(FacturaPdf f,Proveedor proveedor,Deposito deposito)throws Exception{
- if(f==null||proveedor==null||deposito==null)throw new IllegalArgumentException("Seleccione proveedor y depósito");
- if(!f.demo)throw new IllegalStateException("Formato comercial: solo revisión hasta integrar confirmación fiscal y transaccional");
- Set<Integer> ids=new HashSet<>();for(FacturaPdf.Linea l:f.lineas){if(l.producto==null||!l.producto.isActivo()||!ids.add(l.producto.getIdProducto()))throw new IllegalArgumentException("Vincule cada artículo a un producto activo distinto"); if(l.producto.getUnidadVenta()==null|| (l.unidad.equals("KG")&&!l.producto.getUnidadVenta().isPermiteDecimales()))throw new IllegalArgumentException("Revise unidad de stock: "+l.codigo);}
- String numero="DEMO "+f.letra+" "+f.numero; long id=0;
- try(Connection lock=conexion.getConexion()){
- try(PreparedStatement p=lock.prepareStatement("SELECT GET_LOCK('serena_importacion_pdf', 10)" );ResultSet r=p.executeQuery()){if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Otra importación está en curso");}
- try{
- for(FacturaPdf.Linea l:f.lineas){if(!l.producto.isControlaStock() || !new ProductoPresentacionDao().existeActiva(l.producto.getIdProducto(),l.unidad,l.factor,lock))throw new IllegalArgumentException("Configure presentación activa "+l.unidad+" x"+l.factor+" para "+l.codigo+" antes de importar");}
- try(PreparedStatement p=lock.prepareStatement("SELECT id_compra FROM compra WHERE numero_comprobante=? AND estado<>'ANULADA'")){p.setString(1,numero);try(ResultSet r=p.executeQuery()){if(r.next())throw new IllegalStateException("Factura DEMO ya registrada o en borrador: "+r.getLong(1));}}
- Compra c=new Compra();c.setProveedor(proveedor);c.setDeposito(deposito);c.setNumeroComprobante(numero);c.setOrigenCarga("PDF");c.setObservaciones("DEMO sin validez fiscal | "+f.proveedor+" | "+f.cuit+" | "+f.fecha+" | Total PDF "+f.total+" | IVA "+f.iva);
- CompraService s=new CompraService();ok(s.crearCompra(c));id=c.getIdCompra();
- for(FacturaPdf.Linea l:f.lineas)ok(s.agregarProducto(id,l.producto.getIdProducto(),l.unidad,l.factor,l.cantidad,l.costo));
- ok(s.aplicarDescuento(id,f.descuento));
- try(PreparedStatement p=lock.prepareStatement("INSERT INTO compra_adjunto(id_compra,nombre_archivo,tipo_mime,contenido) VALUES(?,?,?,?)")){p.setLong(1,id);p.setString(2,f.nombreArchivo);p.setString(3,"application/pdf");p.setBytes(4,f.original);p.executeUpdate();}
- ok(s.confirmarCompra(id));return id;
- }catch(Exception e){throw new IllegalStateException((id>0?"Compra "+id+": revisar estado antes de reintentar. ":"")+e.getMessage(),e);}finally{try(Statement p=lock.createStatement()){p.execute("SELECT RELEASE_LOCK('serena_importacion_pdf')");}}
+ private static BigDecimal money(BigDecimal n){return n.setScale(2,RoundingMode.HALF_UP);}
+ private static PreparedStatement stmt(Connection c,String sql,Object... args)throws SQLException{PreparedStatement p=c.prepareStatement(sql,Statement.RETURN_GENERATED_KEYS);for(int i=0;i<args.length;i++)p.setObject(i+1,args[i]);return p;}
+ private static void exec(Connection c,String sql,Object... args)throws SQLException{try(var p=stmt(c,sql,args)){p.executeUpdate();}}
+ private static long insert(Connection c,String sql,Object... args)throws SQLException{try(var p=stmt(c,sql,args)){p.executeUpdate();try(var r=p.getGeneratedKeys()){if(!r.next())throw new SQLException("Sin ID generado");return r.getLong(1);}}}
+ public long confirmar(FacturaPdf f,Proveedor p,Deposito d)throws Exception{
+ if(!SesionUsuario.haySesion()||!MemoriaFacturaPdfService.mismoProveedor(f,p)||d==null||!d.isActivo()||!f.alertas.isEmpty()||f.lineas.isEmpty())throw new IllegalArgumentException("Revise sesión, proveedor, depósito y alertas");
+ if(f.original==null||f.fecha==null||f.numero==null||!f.numero.matches("[0-9]{5}-[0-9]{8}")||!f.letra.matches("[ABC]"))throw new IllegalArgumentException("Comprobante incompleto");
+ if(f.descuento.signum()!=0)throw new IllegalArgumentException("Descuento global requiere distribución antes de recibir");
+ BigDecimal sum=BigDecimal.ZERO,iva=BigDecimal.ZERO;Set<Integer> ids=new HashSet<>();
+ for(var l:f.lineas){if(l.producto==null||l.revisarFactor||l.factor==null||l.factor.signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0||!ids.add(l.producto.getIdProducto()))throw new IllegalArgumentException("Revise artículo "+l.codigo);l.factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.setScale(3,RoundingMode.UNNECESSARY);l.stock().setScale(3,RoundingMode.UNNECESSARY);if(money(money(l.costo).multiply(l.cantidad)).compareTo(l.importe)!=0)throw new IllegalArgumentException("Costo por presentación no representable: "+l.codigo);sum=sum.add(l.importe);if(f.letra.equals("A"))iva=iva.add(l.totalConIva.subtract(l.importe));}
+ if(sum.compareTo(f.subtotal)!=0||sum.add(f.iva).add(f.otrosTributos).compareTo(f.total)!=0||iva.compareTo(f.iva)!=0)throw new IllegalArgumentException("Importes no conciliados");
+ int usuario=SesionUsuario.getUsuarioActual().getIdUsuario(), dep=d.getIdDeposito(), prov=p.getIdProveedor();String numero=f.letra+" "+f.numero;
+ try(Connection c=conexion.getConexion()){
+ try(var q=stmt(c,"SELECT GET_LOCK('serena_importacion_pdf',10)");var r=q.executeQuery()){if(!r.next()||r.getInt(1)!=1)throw new SQLException("Otra recepción en curso");}
+ try{c.setAutoCommit(false);
+ try(var q=stmt(c,"SELECT cuit,activo FROM proveedor WHERE id_proveedor=? FOR UPDATE",prov);var r=q.executeQuery()){if(!r.next()||!r.getBoolean(2)||!MemoriaFacturaPdfService.cuit(r.getString(1)).equals(MemoriaFacturaPdfService.cuit(f.cuit)))throw new SQLException("Proveedor modificado");}
+ try(var q=stmt(c,"SELECT activo FROM deposito WHERE id_deposito=? FOR UPDATE",dep);var r=q.executeQuery()){if(!r.next()||!r.getBoolean(1))throw new SQLException("Depósito inactivo");}
+ try(var q=stmt(c,"SELECT c.id_compra FROM compra c LEFT JOIN compra_fiscal cf ON cf.id_compra=c.id_compra WHERE c.estado<>'ANULADA' AND ((c.id_proveedor=? AND c.numero_comprobante IN (?,?,?)) OR (cf.cuit_emisor=? AND cf.letra=? AND cf.punto_venta=? AND cf.numero=?)) LIMIT 1",prov,numero,"DEMO "+numero,f.numero,MemoriaFacturaPdfService.cuit(f.cuit),f.letra,f.numero.substring(0,5),f.numero.substring(6));var r=q.executeQuery()){if(r.next())throw new SQLException("Factura ya registrada: compra "+r.getLong(1));}
+ long id=insert(c,"INSERT INTO compra(id_proveedor,id_usuario,id_deposito,numero_comprobante,origen_carga,subtotal,descuento,total,estado,observaciones) VALUES(?,?,?,?,'PDF',?,0,?,'CONFIRMADA',?)",prov,usuario,dep,numero,sum,sum,"Recepción PDF | total comprobante "+f.total);
+ var lineas=new ArrayList<>(f.lineas);lineas.sort(Comparator.comparingInt(l->l.producto.getIdProducto()));
+ for(var l:lineas){int prod=l.producto.getIdProducto();BigDecimal stock=l.stock();String unidad;
+ try(var q=stmt(c,"SELECT p.activo,p.controla_stock,u.codigo,u.permite_decimales FROM producto p JOIN unidad_medida u ON u.id_unidad=p.id_unidad_venta WHERE p.id_producto=? AND u.activo=1 FOR UPDATE",prod);var r=q.executeQuery()){if(!r.next()||!r.getBoolean(1)||!r.getBoolean(2)||(!r.getBoolean(4)&&stock.stripTrailingZeros().scale()>0))throw new SQLException("Producto incompatible: "+l.codigo);unidad=r.getString(3);}
+ if(!unidad.equalsIgnoreCase(l.producto.getUnidadVenta().getCodigo())||!new ProductoPresentacionDao().existeActiva(prod,l.unidad,l.factor,c))throw new SQLException("Presentación no configurada: "+l.codigo);
+ long det=insert(c,"INSERT INTO compra_detalle(id_compra,id_producto,unidad_compra,factor_conversion,cantidad,cantidad_stock,costo_unitario,subtotal) VALUES(?,?,?,?,?,?,?,?)",id,prod,l.unidad,l.factor,l.cantidad,stock,money(l.costo),l.importe);
+ exec(c,"INSERT INTO stock_producto(id_producto,id_deposito,cantidad) VALUES(?,?,0) ON DUPLICATE KEY UPDATE id_stock=id_stock",prod,dep);BigDecimal anterior;
+ try(var q=stmt(c,"SELECT cantidad FROM stock_producto WHERE id_producto=? AND id_deposito=? FOR UPDATE",prod,dep);var r=q.executeQuery()){if(!r.next())throw new SQLException("Stock inexistente");anterior=r.getBigDecimal(1);}
+ exec(c,"UPDATE stock_producto SET cantidad=? WHERE id_producto=? AND id_deposito=?",anterior.add(stock),prod,dep);
+ exec(c,"INSERT INTO movimiento_stock(id_producto,id_deposito,id_usuario,tipo_movimiento,id_detalle_origen,cantidad,stock_anterior,stock_posterior,observaciones) VALUES(?,?,?,'COMPRA',?,?,?,?,?)",prod,dep,usuario,det,stock,anterior,anterior.add(stock),"Recepción PDF "+numero);
+ BigDecimal costo=l.importe.divide(stock,2,RoundingMode.HALF_UP);exec(c,"UPDATE producto SET precio_compra=?,margen_porcentaje=CASE WHEN ?>0 THEN ROUND((precio_venta-?)/?*100,2) ELSE 0 END WHERE id_producto=?",costo,costo,costo,costo,prod);
+ }
+ exec(c,"INSERT INTO compra_adjunto(id_compra,nombre_archivo,tipo_mime,contenido) VALUES(?,?,?,?)",id,f.nombreArchivo,"application/pdf",f.original);
+ exec(c,"INSERT INTO compra_fiscal(id_compra,tipo_comprobante,letra,punto_venta,numero,fecha_emision,cuit_emisor,neto_gravado,iva_discriminado,otros_tributos,total_comprobante,diferencia_con_compra,observaciones_fiscales) VALUES(?,'FACTURA',?,?,?,?,?,?,?,?,?,?,?)",id,f.letra,f.numero.substring(0,5),f.numero.substring(6),java.sql.Date.valueOf(f.fecha),MemoriaFacturaPdfService.cuit(f.cuit),f.letra.equals("A")?sum:BigDecimal.ZERO,f.iva,f.otrosTributos,f.total,f.total.subtract(sum),"PDF: crédito fiscal no computado; IVA incluido informado: "+f.ivaIncluido);
+ if(f.letra.equals("A")){Map<BigDecimal,BigDecimal[]> grupos=new TreeMap<>();for(var l:lineas){var a=grupos.computeIfAbsent(l.alicuota,k->new BigDecimal[]{BigDecimal.ZERO,BigDecimal.ZERO});a[0]=a[0].add(l.importe);a[1]=a[1].add(l.totalConIva.subtract(l.importe));}for(var e:grupos.entrySet())exec(c,"INSERT INTO compra_fiscal_iva(id_compra,alicuota,base_imponible,importe_iva) VALUES(?,?,?,?)",id,e.getKey(),e.getValue()[0],e.getValue()[1]);}
+ c.commit();return id;
+ }catch(Exception e){c.rollback();throw e;}finally{c.setAutoCommit(true);try(var q=c.createStatement()){q.execute("SELECT RELEASE_LOCK('serena_importacion_pdf')");}}
  }
  }
 }
