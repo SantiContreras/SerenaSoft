@@ -6,7 +6,7 @@ public class ImportacionCompraService {
  private static PreparedStatement stmt(Connection c,String sql,Object... args)throws SQLException{PreparedStatement p=c.prepareStatement(sql,Statement.RETURN_GENERATED_KEYS);for(int i=0;i<args.length;i++)p.setObject(i+1,args[i]);return p;}
  private static void exec(Connection c,String sql,Object... args)throws SQLException{try(var p=stmt(c,sql,args)){p.executeUpdate();}}
  private static long insert(Connection c,String sql,Object... args)throws SQLException{try(var p=stmt(c,sql,args)){p.executeUpdate();try(var r=p.getGeneratedKeys()){if(!r.next())throw new SQLException("Sin ID generado");return r.getLong(1);}}}
- public long confirmar(FacturaPdf f,Proveedor p,Deposito d)throws Exception{
+ public long confirmar(FacturaPdf f,Proveedor p,Deposito d, Map<Integer,DecisionPrecio> precios)throws Exception{
  if(!SesionUsuario.haySesion()||!MemoriaFacturaPdfService.mismoProveedor(f,p)||d==null||!d.isActivo()||!f.alertas.isEmpty()||f.lineas.isEmpty())throw new IllegalArgumentException("Revise sesión, proveedor, depósito y alertas");
  if(f.original==null||f.fecha==null||f.numero==null||!f.numero.matches("[0-9]{5}-[0-9]{8}")||!f.letra.matches("[ABC]"))throw new IllegalArgumentException("Comprobante incompleto");
  if(f.descuento.signum()!=0)throw new IllegalArgumentException("Descuento global requiere distribución antes de recibir");
@@ -30,7 +30,11 @@ public class ImportacionCompraService {
  try(var q=stmt(c,"SELECT cantidad FROM stock_producto WHERE id_producto=? AND id_deposito=? FOR UPDATE",prod,dep);var r=q.executeQuery()){if(!r.next())throw new SQLException("Stock inexistente");anterior=r.getBigDecimal(1);}
  exec(c,"UPDATE stock_producto SET cantidad=? WHERE id_producto=? AND id_deposito=?",anterior.add(stock),prod,dep);
  exec(c,"INSERT INTO movimiento_stock(id_producto,id_deposito,id_usuario,tipo_movimiento,id_detalle_origen,cantidad,stock_anterior,stock_posterior,observaciones) VALUES(?,?,?,'COMPRA',?,?,?,?,?)",prod,dep,usuario,det,stock,anterior,anterior.add(stock),"Recepción PDF "+numero);
- BigDecimal costo=l.importe.divide(stock,2,RoundingMode.HALF_UP);exec(c,"UPDATE producto SET precio_compra=?,margen_porcentaje=CASE WHEN ?>0 THEN ROUND((precio_venta-?)/?*100,2) ELSE 0 END WHERE id_producto=?",costo,costo,costo,costo,prod);
+ BigDecimal costo=l.importe.divide(stock,2,RoundingMode.HALF_UP);DecisionPrecio decision=precios.get(prod);if(decision==null)throw new SQLException("Falta decisión de precio");
+ try(var q=stmt(c,"SELECT precio_compra,precio_venta FROM producto WHERE id_producto=? FOR UPDATE",prod);var r=q.executeQuery()){if(!r.next()||r.getBigDecimal(1).compareTo(decision.costoAnterior())!=0||r.getBigDecimal(2).compareTo(decision.ventaAnterior())!=0)throw new SQLException("Precios cambiaron: vuelva a revisar");}
+ BigDecimal venta=decision.ventaNueva();if(venta.signum()<=0||venta.compareTo(costo)<0)throw new SQLException("Venta inválida");
+ exec(c,"UPDATE producto SET precio_compra=?,precio_venta=?,margen_porcentaje=CASE WHEN ?>0 THEN ROUND((?-?)/?*100,2) ELSE 0 END WHERE id_producto=?",costo,venta,costo,venta,costo,costo,prod);
+ if(costo.compareTo(decision.costoAnterior())!=0||venta.compareTo(decision.ventaAnterior())!=0)exec(c,"INSERT INTO producto_precio_historial(id_producto,id_compra,id_usuario,costo_anterior,costo_nuevo,venta_anterior,venta_nueva,origen) VALUES(?,?,?,?,?,?,?,'PDF')",prod,id,usuario,decision.costoAnterior(),costo,decision.ventaAnterior(),venta);
  }
  exec(c,"INSERT INTO compra_adjunto(id_compra,nombre_archivo,tipo_mime,contenido) VALUES(?,?,?,?)",id,f.nombreArchivo,"application/pdf",f.original);
  exec(c,"INSERT INTO compra_fiscal(id_compra,tipo_comprobante,letra,punto_venta,numero,fecha_emision,cuit_emisor,neto_gravado,iva_discriminado,otros_tributos,total_comprobante,diferencia_con_compra,observaciones_fiscales) VALUES(?,'FACTURA',?,?,?,?,?,?,?,?,?,?,?)",id,f.letra,f.numero.substring(0,5),f.numero.substring(6),java.sql.Date.valueOf(f.fecha),MemoriaFacturaPdfService.cuit(f.cuit),f.letra.equals("A")?sum:BigDecimal.ZERO,f.iva,f.otrosTributos,f.total,f.total.subtract(sum),"PDF: crédito fiscal no computado; IVA incluido informado: "+f.ivaIncluido);
