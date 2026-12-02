@@ -1,0 +1,1 @@
+import services.*;import java.nio.file.*;public class Check597{public static void main(String[] a)throws Exception{var f=new LectorFacturaPDF().leer(Path.of(a[0]));System.out.println(f.lineas.size()+" "+f.total+" "+f.alertas);if(f.lineas.size()!=150||!f.alertas.isEmpty())throw new AssertionError();}}

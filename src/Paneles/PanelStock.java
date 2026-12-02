@@ -731,9 +731,9 @@ public class PanelStock extends javax.swing.JPanel {
 
         panel.add(
                 crearKPI(
-                        "STOCK TOTAL",
+                        "PRODUCTOS CON STOCK",
                         lblTotalStock,
-                        "Existencias (distintas unidades)"
+                        "Productos distintos con existencia positiva"
                 )
         );
 
@@ -1099,7 +1099,7 @@ public class PanelStock extends javax.swing.JPanel {
         if (productos == null) productos = java.util.Collections.emptyList();
         if (stockCargado == null) stockCargado = java.util.Collections.emptyList();
 
-        BigDecimal total = BigDecimal.ZERO;
+        java.util.Set<Integer> conStock = new java.util.HashSet<>();
         BigDecimal valor = BigDecimal.ZERO;
         int activos = 0;
         java.util.Set<String> productosConFila = new java.util.HashSet<>();
@@ -1116,7 +1116,7 @@ public class PanelStock extends javax.swing.JPanel {
             if (d == null || !d.isActivo()) continue;
             productosConFila.add(p.getIdProducto()+":"+d.getIdDeposito());
             BigDecimal cantidad = stock.getCantidad() == null ? BigDecimal.ZERO : stock.getCantidad();
-            total = total.add(cantidad);
+            if(cantidad.signum()>0) conStock.add(p.getIdProducto());
             valor = valor.add(cantidad.multiply(p.getPrecioCompra() == null ? BigDecimal.ZERO : p.getPrecioCompra()));
             agregarFilaStock(p, d == null ? "Sin depósito" : d.getNombre(), cantidad);
         }
@@ -1129,7 +1129,7 @@ public class PanelStock extends javax.swing.JPanel {
         }
         lblTotalArticulos.setText(String.valueOf(productos.size()));
         lblActivos.setText(String.valueOf(activos));
-        lblTotalStock.setText(formatearCantidad(total));
+        lblTotalStock.setText(String.valueOf(conStock.size()));
         lblValorInventario.setText(formatearDinero(valor));
         limpiarDetalle();
     }
@@ -1142,7 +1142,7 @@ public class PanelStock extends javax.swing.JPanel {
             p.getCodigo(), p.getNombre(),
             p.getMarca() == null ? "-" : p.getMarca().getNombre(),
             p.getCategoria() == null ? "-" : p.getCategoria().getNombre(),
-            deposito, formatearCantidad(cantidad),
+            deposito, formatearCantidad(cantidad) + " " + (p.getUnidadVenta()==null?"(sin unidad)":p.getUnidadVenta().getCodigo()),
             p.isActivo() ? calcularEstadoStock(cantidad, minimo) : "INACTIVO",
             formatearDinero(compra), formatearDinero(venta), formatearCantidad(minimo)
         });
@@ -1767,15 +1767,15 @@ public class PanelStock extends javax.swing.JPanel {
     private void actualizarResumenDeposito() {
         if (stockCargado == null) return;
         String elegido = comboDeposito.getSelectedIndex() <= 0 ? null : (String) comboDeposito.getSelectedItem();
-        BigDecimal cantidad = BigDecimal.ZERO, valor = BigDecimal.ZERO;
+        java.util.Set<Integer> conStock = new java.util.HashSet<>(); BigDecimal valor = BigDecimal.ZERO;
         for (StockProducto st : stockCargado) {
             if (st == null || st.getDeposito()==null || !st.getDeposito().isActivo() || st.getProducto()==null) continue;
             if (elegido != null && !elegido.equals(st.getDeposito().getNombre())) continue;
             BigDecimal n=st.getCantidad()==null?BigDecimal.ZERO:st.getCantidad();
-            cantidad=cantidad.add(n); BigDecimal costo=st.getProducto().getPrecioCompra();
+            if(n.signum()>0) conStock.add(st.getProducto().getIdProducto()); BigDecimal costo=st.getProducto().getPrecioCompra();
             valor=valor.add(n.multiply(costo==null?BigDecimal.ZERO:costo));
         }
-        lblTotalStock.setText(formatearCantidad(cantidad)); lblValorInventario.setText(formatearDinero(valor));
+        lblTotalStock.setText(String.valueOf(conStock.size())); lblValorInventario.setText(formatearDinero(valor));
     }
     private void refrescarDepositos() {
         Object anterior=comboDeposito.getSelectedItem();
