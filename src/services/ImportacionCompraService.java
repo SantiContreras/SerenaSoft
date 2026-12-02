@@ -19,7 +19,7 @@ public class ImportacionCompraService {
  try{c.setAutoCommit(false);
  try(var q=stmt(c,"SELECT cuit,activo FROM proveedor WHERE id_proveedor=? FOR UPDATE",prov);var r=q.executeQuery()){if(!r.next()||!r.getBoolean(2)||!MemoriaFacturaPdfService.cuit(r.getString(1)).equals(MemoriaFacturaPdfService.cuit(f.cuit)))throw new SQLException("Proveedor modificado");}
  try(var q=stmt(c,"SELECT activo FROM deposito WHERE id_deposito=? FOR UPDATE",dep);var r=q.executeQuery()){if(!r.next()||!r.getBoolean(1))throw new SQLException("Depósito inactivo");}
- try(var q=stmt(c,"SELECT c.id_compra FROM compra c LEFT JOIN compra_fiscal cf ON cf.id_compra=c.id_compra WHERE c.estado<>'ANULADA' AND ((c.id_proveedor=? AND c.numero_comprobante IN (?,?,?)) OR (cf.cuit_emisor=? AND cf.letra=? AND cf.punto_venta=? AND cf.numero=?)) LIMIT 1",prov,numero,"DEMO "+numero,f.numero,MemoriaFacturaPdfService.cuit(f.cuit),f.letra,f.numero.substring(0,5),f.numero.substring(6));var r=q.executeQuery()){if(r.next())throw new SQLException("Factura ya registrada: compra "+r.getLong(1));}
+ Long repetida=ControlFacturaPdf.buscar(c,f,p);if(repetida!=null)throw new SQLException("Factura ya registrada: compra "+repetida);
  long id=insert(c,"INSERT INTO compra(id_proveedor,id_usuario,id_deposito,numero_comprobante,origen_carga,subtotal,descuento,total,estado,observaciones) VALUES(?,?,?,?,'PDF',?,0,?,'CONFIRMADA',?)",prov,usuario,dep,numero,sum,sum,"Recepción PDF | total comprobante "+f.total);
  var lineas=new ArrayList<>(f.lineas);lineas.sort(Comparator.comparingInt(l->l.producto.getIdProducto()));
  for(var l:lineas){int prod=l.producto.getIdProducto();BigDecimal stock=l.stock();String unidad;
