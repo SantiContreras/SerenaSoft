@@ -47,7 +47,7 @@ public class ProductoPresentacionDao {
             "AND UPPER(um.codigo)=UPPER(?) AND pp.factor_conversion=? LIMIT 1";
         try (PreparedStatement ps = cn.prepareStatement(sql)) {
             ps.setInt(1, idProducto);
-            ps.setString(2, codigoUnidad);
+            ps.setString(2, services.PresentacionPdf.normalizar(codigoUnidad));
             ps.setBigDecimal(3, factor);
             try (ResultSet rs = ps.executeQuery()) { return rs.next(); }
         }

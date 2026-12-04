@@ -9,7 +9,7 @@ public final class DialogoAltaMasivaProductos extends JDialog {
  private final JTable t=new JTable(m); private final JTextField recargo=new JTextField("40",5); private final JLabel estado=new JLabel(" "); private final Set<Integer> confirmadas=new HashSet<>(); private boolean actualizando; private boolean guardado; private java.util.List<AltaMasivaPdfService.Alta> registradas=java.util.List.of();
  private static final Color NAVY=new Color(19,48,99), GREEN=new Color(15,125,82);
  public DialogoAltaMasivaProductos(Window owner,FacturaPdf factura,Proveedor proveedor,java.util.Set<FacturaPdf.Linea> autorizadas){
- super(owner,"Serena Soft | Alta masiva V6.3",ModalityType.APPLICATION_MODAL);
+ super(owner,"Serena Soft | Alta masiva V6.5",ModalityType.APPLICATION_MODAL);
  final IdentidadPdfService.Indice catalogo;try(var c=Configuracion.conexion.getConexion()){catalogo=new IdentidadPdfService.Indice(IdentidadPdfService.cargar(c));}catch(java.sql.SQLException ex){throw new IllegalStateException("No se pudo leer catálogo",ex);}
  var codigos=new java.util.HashSet<String>();for(Producto p:new ProductoDao().listarTodos())codigos.add(p.getCodigo());
  filas=factura.lineas.stream().filter(l->l.producto==null).filter(l->{return autorizadas.contains(l)||catalogo.buscar(l.codigo,l.descripcion,0).isEmpty();}).toList();
