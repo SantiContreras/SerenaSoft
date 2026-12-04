@@ -30,12 +30,15 @@ public class MemoriaFacturaPdfService {
  for(FacturaPdf.Linea l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;if(l.codigo==null||l.codigo.trim().isEmpty()||l.unidad==null)continue;ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);try(ResultSet r=ps.executeQuery()){if(!r.next())continue;Producto prod=new ProductoDao().buscarPorId(r.getInt("id_producto"));BigDecimal factor=r.getBigDecimal("factor");if(!Objects.equals(l.descripcion,r.getString("descripcion_pdf"))||!valida(prod,l,factor,cn)||!unidad(prod).equals(r.getString("unidad_stock")))continue;l.producto=prod;/* Recuperar factor confirmado solo si el PDF no indica uno contradictorio. */BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(unidad(prod))); if(!PresentacionPdf.pesoVariable(l.descripcion)&&sugerido!=null&&sugerido.compareTo(factor)==0){l.factor=factor;l.revisarFactor=false;}else{l.revisarFactor=true;}}}
  }}
  public void guardar(FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{try(Connection cn=conexion.getConexion()){guardar(cn,f,p,l,prod,factor);}}
- private void guardar(Connection cn,FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{
+ void guardar(Connection cn,FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{
  if(!mismoProveedor(f,p))throw new IllegalArgumentException("El CUIT del proveedor debe coincidir con el PDF");
  if(l.codigo==null||l.codigo.trim().isEmpty()||l.descripcion==null||l.unidad==null)throw new IllegalArgumentException("Artículo sin identificación suficiente");
  if(!valida(prod,l,factor,cn))throw new IllegalArgumentException("Configure primero una presentación activa compatible con la unidad de stock");
- try(PreparedStatement ps=cn.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE descripcion_pdf=VALUES(descripcion_pdf),id_producto=VALUES(id_producto),factor=VALUES(factor),unidad_stock=VALUES(unidad_stock)")){
+ try(PreparedStatement ps=cn.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id_producto=id_producto")){
  ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);ps.setInt(5,prod.getIdProducto());ps.setBigDecimal(6,factor);ps.setString(7,unidad(prod));ps.executeUpdate();}
+ try(var q=cn.prepareStatement("SELECT id_producto,factor,unidad_stock,descripcion_pdf FROM factura_pdf_equivalencia WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ? FOR UPDATE")){
+ q.setInt(1,p.getIdProveedor());q.setString(2,l.codigo);q.setString(3,l.unidad);q.setString(4,l.descripcion);
+ try(var r=q.executeQuery()){if(!r.next()||r.getInt(1)!=prod.getIdProducto()||r.getBigDecimal(2).compareTo(factor)!=0||!unidad(prod).equals(r.getString(3)))throw new SQLException("Equivalencia existente incompatible: "+l.codigo+". Requiere revisión explícita.");}}
  }
  public void guardarLote(FacturaPdf f,Proveedor p,List<FacturaPdf.Linea> lineas,List<Producto> productos,List<BigDecimal> factores)throws SQLException{
  if(lineas.size()!=productos.size()||lineas.size()!=factores.size())throw new IllegalArgumentException("Lote inconsistente");
