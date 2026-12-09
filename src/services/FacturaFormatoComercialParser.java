@@ -34,7 +34,15 @@ public final class FacturaFormatoComercialParser {
  // No interpretar impuestos discriminados como IVA incluido.
  boolean aFiscal=f.letra.equals("A"); Matcher taxes=Pattern.compile("(?m)^IVA\\s+[0-9.,]+%:\\s*\\$?\\s*("+N+")").matcher(t); while(taxes.find())f.iva=f.iva.add(n(taxes.group(1))); Matcher otros=Pattern.compile("(?im)^Importe Otros Tributos:\\s*\\$?\\s*("+N+")").matcher(t); if(otros.find())f.otrosTributos=n(otros.group(1));
  String body;
- try {body=ExtractorColumnasPDF.detalle(f.original,aFiscal);} catch(Exception ex){body="";}
+ boolean numerado=Pattern.compile("(?im)^\\s*#\\s+C.digo\\s*/\\s*EAN[^\\r\\n]*Precio Unit\\.").matcher(t).find();
+ if(numerado){
+ Matcher h=find("^\\s*#\\s+C.digo[^\\r\\n]*Precio Unit\\.",t);
+ String tail=t.substring(h.end());
+ Matcher end=find("^Detalle de (?:Otros )?Tributos|^Importe Neto Gravado",tail);
+ String raw=tail.substring(0,end.start());
+ Matcher first=find("^\\s*\\d{3,}\\s+[A-Za-z0-9][A-Za-z0-9._/-]*",raw);
+ body=raw.substring(first.start()).replaceAll("(?m)^\\s*\\d{3,}\\s+(?=[A-Za-z0-9])", "");
+ } else try {body=ExtractorColumnasPDF.detalle(f.original,aFiscal);} catch(Exception ex){body="";}
  if(body.isBlank()) {
  Matcher start=find("^C.digo[\\s\\S]*?Precio Unit\\.",t);int end=find("^Detalle de Otros Tributos|^R.gimen de Transparencia|^Subtotal:\\s*\\$",t.substring(start.end())).start()+start.end();
  body=t.substring(start.end(),end); }
@@ -42,7 +50,7 @@ public final class FacturaFormatoComercialParser {
  String pending="";BigDecimal sum=BigDecimal.ZERO;
  for(String raw:body.split("\\R")){
  String line=raw.trim();if(line.isEmpty()||line.matches("(?i)%|Bonif|Subtotal|Subtotal IVA|Subt\\. c/|IVA"))continue;
- if(!pending.isBlank() && line.matches("^\\d{8,14}\\s+.*")){f.alertas.add("Renglón no interpretado: "+pending);pending="";} pending=(pending+" "+line).trim();Matcher r=row.matcher(pending);if(!r.matches())continue;
+ if(!pending.isBlank() && !numerado && line.matches("^\\d{8,14}\\s+.*")){f.alertas.add("Renglón no interpretado: "+pending);pending="";} pending=(pending+" "+line).trim();Matcher r=row.matcher(pending);if(!r.matches())continue;
  FacturaPdf.Linea a=new FacturaPdf.Linea();a.codigo=r.group(1);a.descripcion=r.group(2);a.unidad=r.group(4).toUpperCase(Locale.ROOT);if(a.unidad.matches("UN|UNIDAD|UNIDADES"))a.unidad="UN";if(a.unidad.matches("KILO|KILOS|KILOGRAMO|KILOGRAMOS"))a.unidad="KG";
  a.cantidad=n(r.group(3));BigDecimal bruto=n(r.group(5));a.bonificacion=r.group(6)==null?BigDecimal.ZERO:n(r.group(6));a.importe=n(r.group(7));
  if(a.cantidad.signum()<=0||bruto.signum()<=0||a.bonificacion.signum()<0||a.bonificacion.compareTo(BigDecimal.valueOf(100))>=0||money(a.cantidad.multiply(bruto).multiply(BigDecimal.ONE.subtract(a.bonificacion.movePointLeft(2)))).compareTo(a.importe)!=0)throw new IllegalArgumentException("Importe inconsistente: "+a.codigo);
@@ -50,10 +58,15 @@ public final class FacturaFormatoComercialParser {
  Matcher factor=Pattern.compile("(?iu)\\b"+a.unidad+"\\s*x\\s*(\\d+)").matcher(a.descripcion);
  a.factor=BigDecimal.ONE;a.revisarFactor=!a.unidad.equals("UN")&&!a.unidad.equals("KG");
  if(factor.find() && !a.descripcion.substring(factor.end()).matches("(?i)^\\s*(kg|g|ml|l)\\b.*"))a.factor=new BigDecimal(factor.group(1));
+ if(numerado && a.revisarFactor && a.factor.equals(BigDecimal.ONE)){
+ Matcher pack=Pattern.compile("(?iu)\\bx\\s*(\\d+)\\s*(?:u|un|unidades)\\b").matcher(a.descripcion);
+ if(pack.find())a.factor=new BigDecimal(pack.group(1));
+ }
  if(a.factor.signum()<=0)throw new IllegalArgumentException("Factor inválido: "+a.codigo);
  f.lineas.add(a);sum=sum.add(a.importe);pending="";
  }
  if(!pending.isBlank())f.alertas.add("Texto de detalle sin interpretar: "+pending); if(f.lineas.isEmpty())throw new IllegalArgumentException("No se detectaron artículos"); if(sum.compareTo(f.subtotal)!=0)f.alertas.add("Detalle $"+sum+" distinto del neto PDF $"+f.subtotal); if(f.subtotal.add(f.iva).add(f.otrosTributos).compareTo(f.total)!=0)f.alertas.add("Total fiscal no conciliado"); if(aFiscal){BigDecimal ex=BigDecimal.ZERO,ng=BigDecimal.ZERO,gr=BigDecimal.ZERO;for(var l:f.lineas){switch(l.condicionFiscal){case "EXENTO" -> ex=ex.add(l.importe);case "NO_GRAVADO" -> ng=ng.add(l.importe);default -> gr=gr.add(l.importe);}}if(ex.add(ng).compareTo(f.exento.add(f.noGravado))!=0||gr.compareTo(f.netoGravado)!=0)f.alertas.add("Bases fiscales por artículo no conciliadas");else {f.exento=ex;f.noGravado=ng;} BigDecimal ivaLineas=BigDecimal.ZERO;for(FacturaPdf.Linea l:f.lineas)ivaLineas=ivaLineas.add(l.totalConIva.subtract(l.importe));if(ivaLineas.compareTo(f.iva)!=0)f.alertas.add("IVA detalle $"+ivaLineas+" distinto de IVA PDF $"+f.iva);}
+ if(numerado){Matcher count=Pattern.compile("(?im)^Total renglones:\\s*(\\d+)").matcher(t);if(count.find() && Integer.parseInt(count.group(1))!=f.lineas.size())f.alertas.add("Cantidad de renglones no conciliada");}
  return f;
  }
 }
