@@ -77,7 +77,8 @@ public class DialogoNuevoArticulo extends JDialog {
         modoBarra.addActionListener(e->actualizarModoBarra());
         barra.addActionListener(e->{ if(modoBarra.getSelectedIndex()==0)nombre.requestFocusInWindow(); });
         identificacion.add(cell("Nombre del producto *",nombre));
-        identificacion.add(cell("Ubicación / estantería",ubicacion));
+        ubicacion.setToolTipText("Opcional: góndola o estante. El depósito se elige al recibir stock.");
+        identificacion.add(cell("Estantería (opcional, no es depósito)",ubicacion));
         identificacion.add(cell("Descripción adicional",descripcion));
         JPanel codigoInfo=new JPanel(new BorderLayout(0,6));codigoInfo.setOpaque(false);
         codigoInfo.add(identificacion,BorderLayout.CENTER);
@@ -106,11 +107,12 @@ public class DialogoNuevoArticulo extends JDialog {
         clasif.add(cell("Proveedor (opcional)",provBox));
         clasif.add(cell("Unidad de compra *",compra));clasif.add(cell("Unidad de venta *",venta));
         section(datos,"02  CLASIFICACIÓN Y PROVEEDOR",clasif);
+        JLabel depositoInfo=new JLabel("Depósito: se selecciona al ingresar mercadería; por defecto, el principal.");depositoInfo.setForeground(NAVY);depositoInfo.setAlignmentX(Component.LEFT_ALIGNMENT);
         // En el alta inicial, la categoría es imprescindible: se muestra primero.
         Component identificacionCard=datos.getComponent(0);
         Component separadorIdentificacion=datos.getComponent(1);
         datos.remove(1);datos.remove(0);
-        datos.add(identificacionCard);datos.add(separadorIdentificacion);
+        datos.add(identificacionCard);datos.add(separadorIdentificacion);datos.add(depositoInfo);
         tabs.addTab("  DATOS DEL ARTÍCULO  ",new SymbolIcon("box",NAVY,17),envolver(datos));
 
         JPanel precios=pagina();
@@ -291,7 +293,7 @@ public class DialogoNuevoArticulo extends JDialog {
         }
         getRootPane().setDefaultButton(actual==2?guardarFinal:siguientePaso);
     }
-    private static JTextField field(){JTextField f=new JTextField();f.setPreferredSize(new Dimension(150,38));f.setFont(new Font("Segoe UI",Font.PLAIN,13));f.setForeground(NAVY);f.setBackground(new Color(246,250,255));f.setBorder(new CompoundBorder(new LineBorder(new Color(156,181,214)),new EmptyBorder(4,10,4,10)));return f;}
+    private static JTextField field(){JTextField f=new JTextField();f.setPreferredSize(new Dimension(150,38));f.setFont(new Font("Segoe UI",Font.PLAIN,15));f.setForeground(NAVY);f.setBackground(new Color(246,250,255));f.setBorder(new CompoundBorder(new LineBorder(new Color(156,181,214)),new EmptyBorder(4,10,4,10)));return f;}
     private static JComboBox<String> combo(){JComboBox<String> c=new JComboBox<>();c.setPreferredSize(new Dimension(200,44));c.setFont(new Font("Segoe UI",Font.PLAIN,15));
         c.setMaximumRowCount(14);c.setBackground(new Color(247,250,254));return c;}
     private static JButton button(String label,Color color){
@@ -329,14 +331,14 @@ public class DialogoNuevoArticulo extends JDialog {
                 g.gridx=indice%n;g.gridy=indice/n;
                 g.weightx=1.0;g.fill=GridBagConstraints.HORIZONTAL;
                 g.anchor=GridBagConstraints.NORTHWEST;
-                g.insets=new Insets(indice>=n?12:0,0,0,(indice%n==n-1)?0:14);
+                g.insets=new Insets(indice>=n?7:0,0,0,(indice%n==n-1)?0:14);
                 super.add(c,g);indice++;return c;
             }
         };
         p.setOpaque(false);return p;
     }
     private static JPanel cell(String label,JComponent component){return cell(new JLabel(label),component);}
-    private static JPanel cell(JLabel l,JComponent component){JPanel p=new JPanel(new BorderLayout(0,5));p.setOpaque(false);l.setFont(new Font("Segoe UI",Font.BOLD,12));l.setForeground(NAVY);p.add(l,BorderLayout.NORTH);p.add(component,BorderLayout.CENTER);return p;}
+    private static JPanel cell(JLabel l,JComponent component){JPanel p=new JPanel(new BorderLayout(0,5));p.setOpaque(false);l.setFont(new Font("Segoe UI",Font.BOLD,14));l.setForeground(NAVY);p.add(l,BorderLayout.NORTH);p.add(component,BorderLayout.CENTER);return p;}
     private static void section(JPanel root,String title,JComponent content){JPanel p=new JPanel(new BorderLayout(0,12));p.setBackground(new Color(247,250,255));p.setBorder(new CompoundBorder(new LineBorder(new Color(163,185,217)),new EmptyBorder(13,15,15,15)));JLabel h=new JLabel(title);h.setFont(new Font("Segoe UI",Font.BOLD,16));h.setForeground(NAVY);p.add(h,BorderLayout.NORTH);p.add(content);p.setAlignmentX(Component.LEFT_ALIGNMENT);p.setMaximumSize(new Dimension(Integer.MAX_VALUE,p.getPreferredSize().height));root.add(p);root.add(Box.createVerticalStrut(10));}
     private void cargarCombo(Connection cn,JComboBox<String> cb,String sql)throws SQLException{cb.removeAllItems();cb.addItem("Seleccione...");Map<String,Integer> m=new HashMap<>();try(PreparedStatement ps=cn.prepareStatement(sql);ResultSet rs=ps.executeQuery()){while(rs.next()){String n=rs.getString(2);cb.addItem(n);m.put(n,rs.getInt(1));}}ids.put(cb,m);}
     private Integer id(JComboBox<String> cb){Map<String,Integer> m=ids.get(cb);return m==null?null:m.get((String)cb.getSelectedItem());}
@@ -696,7 +698,7 @@ public class DialogoNuevoArticulo extends JDialog {
             "2331112"
     };
 
-    private static String codificarCode128B(String valor){
+    static String codificarCode128B(String valor){
         if(valor==null||valor.isEmpty())throw new IllegalArgumentException("Código vacío.");
         int suma=104;
         StringBuilder barras=new StringBuilder(CODE128_PATRONES[104]);

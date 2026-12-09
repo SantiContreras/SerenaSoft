@@ -370,7 +370,7 @@ public class PanelStock extends javax.swing.JPanel {
         modeloStock
                 = new DefaultTableModel(
                         new Object[]{
-                            "Código",
+                            "Código interno",
                             "Producto",
                             "Marca",
                             "Categoría",
@@ -379,7 +379,7 @@ public class PanelStock extends javax.swing.JPanel {
                             "Estado",
                             "Compra",
                             "Venta",
-                            "Mínimo"
+                            "Mínimo", "Código de barras"
                         },
                         0
                 ) {
@@ -476,12 +476,12 @@ public class PanelStock extends javax.swing.JPanel {
                 label.setBackground(selected ? new Color(211, 228, 250) :
                         row % 2 == 0 ? Color.WHITE : new Color(247, 250, 254));
                 label.setForeground(AZUL_OSCURO);
-                label.setHorizontalAlignment((column == 5 || (column >= 7 && column <= 9))
+                label.setHorizontalAlignment((table.convertColumnIndexToModel(column) == 5 || (table.convertColumnIndexToModel(column) >= 7 && table.convertColumnIndexToModel(column) <= 9))
                         ? SwingConstants.RIGHT : SwingConstants.LEFT);
                 return label;
             }
         };
-        for (int columna = 0; columna < 10; columna++) {
+        for (int columna = 0; columna < 11; columna++) {
             if (columna != 6) {
                 tablaStock.getColumnModel().getColumn(columna).setCellRenderer(rendererFilas);
             }
@@ -546,6 +546,10 @@ public class PanelStock extends javax.swing.JPanel {
                 .setPreferredWidth(120);
 
         tablaStock.getColumnModel().getColumn(9).setPreferredWidth(100);
+        tablaStock.getColumnModel().getColumn(10).setPreferredWidth(155);
+        tablaStock.getColumnModel().moveColumn(10, 0);
+        tablaStock.getColumnModel().getColumn(1).setMinWidth(0);
+        tablaStock.getColumnModel().getColumn(1).setMaxWidth(0);
 
         scrollStock
                 = new JScrollPane(
@@ -1091,7 +1095,12 @@ public class PanelStock extends javax.swing.JPanel {
     //==========================================================
 // CARGAR STOCK REAL
 //==========================================================
+    private final java.util.Map<Integer,String> referenciasProveedor = new java.util.HashMap<>();
     private void cargarStock() {
+        referenciasProveedor.clear();
+        try (var cn=Configuracion.conexion.getConexion(); var ps=cn.prepareStatement("SELECT id_producto,codigo_pdf FROM factura_pdf_equivalencia"); var rs=ps.executeQuery()) {
+            while(rs.next()) referenciasProveedor.merge(rs.getInt(1),rs.getString(2),(a,b)->a+" "+b);
+        } catch(java.sql.SQLException ex) { JOptionPane.showMessageDialog(this,"No se pudieron cargar referencias de proveedor: "+ex.getMessage()); }
         modeloStock.setRowCount(0);
         idsPorCodigo.clear();
         List<Producto> productos = productoDao.listarTodos();
@@ -1144,7 +1153,7 @@ public class PanelStock extends javax.swing.JPanel {
             p.getCategoria() == null ? "-" : p.getCategoria().getNombre(),
             deposito, formatearCantidad(cantidad) + " " + (p.getUnidadVenta()==null?"(sin unidad)":p.getUnidadVenta().getCodigo()),
             p.isActivo() ? calcularEstadoStock(cantidad, minimo) : "INACTIVO",
-            formatearDinero(compra), formatearDinero(venta), formatearCantidad(minimo)
+            formatearDinero(compra), formatearDinero(venta), formatearCantidad(minimo), p.getCodigoBarra()==null || p.getCodigoBarra().isBlank() ? "Sin asignar" : p.getCodigoBarra()
         });
     }
 
@@ -1725,8 +1734,8 @@ public class PanelStock extends javax.swing.JPanel {
 
         Object valor
                 = tablaStock
-                        .getValueAt(
-                                fila,
+                        .getModel().getValueAt(
+                                tablaStock.convertRowIndexToModel(fila),
                                 columna
                         );
 
@@ -1757,6 +1766,9 @@ public class PanelStock extends javax.swing.JPanel {
                 if (deposito != null && !deposito.equals(String.valueOf(e.getValue(4)))) return false;
                 StringBuilder contenido = new StringBuilder();
                 for (int col=0; col<=4; col++) contenido.append(e.getValue(col)).append(' ');
+                contenido.append(e.getValue(10)).append(' ');
+                Integer id=idsPorCodigo.get(String.valueOf(e.getValue(0)));
+                if(id!=null) contenido.append(referenciasProveedor.getOrDefault(id,""));
                 String cadena = contenido.toString().toLowerCase(java.util.Locale.ROOT);
                 for (String palabra : palabras) if (!cadena.contains(palabra)) return false;
                 return true;

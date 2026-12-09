@@ -7,13 +7,15 @@ import java.math.*;
 import java.util.*;
 public class MemoriaFacturaPdfService {
  public static String cuit(String s){return s==null?"":s.replaceAll("[^0-9]", "");}
- public static boolean mismoProveedor(FacturaPdf f,Proveedor p){return f!=null&&p!=null&&cuit(f.cuit).length()==11&&cuit(f.cuit).equals(cuit(p.getCuit()));}
+ public static String nombreNormalizado(String s){return s==null?"":java.text.Normalizer.normalize(s,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");}
+ public static boolean razonCoincide(FacturaPdf f,Proveedor p){return f!=null&&p!=null&&!nombreNormalizado(f.proveedor).isEmpty()&&nombreNormalizado(f.proveedor).equals(nombreNormalizado(p.getRazonSocial()));}
+ public static boolean mismoProveedor(FacturaPdf f,Proveedor p){return f!=null&&p!=null&&cuit(f.cuit).length()==11&&cuit(f.cuit).equals(cuit(p.getCuit()))&&p.isActivo();}
  private String unidad(Producto p){return p.getUnidadVenta()==null?"":p.getUnidadVenta().getCodigo();}
  private boolean valida(Producto p,FacturaPdf.Linea l,BigDecimal factor,Connection cn)throws SQLException{
  return p!=null&&p.isActivo()&&p.isControlaStock()&&factor!=null&&factor.signum()>0&&p.getUnidadVenta()!=null&&(!"KG".equals(PresentacionPdf.normalizar(l.unidad))||("KG".equalsIgnoreCase(unidad(p))&&factor.compareTo(BigDecimal.ONE)==0))&&(p.getUnidadVenta().isPermiteDecimales()||l.cantidad.multiply(factor).stripTrailingZeros().scale()<=0)&&new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,cn);
  }
  public void configurar(FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{try(Connection c=conexion.getConexion()){c.setAutoCommit(false);try{configurar(c,l,p,factor);c.commit();}catch(SQLException|RuntimeException e){c.rollback();throw e;}}}
- private void configurar(Connection c,FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{
+ void configurar(Connection c,FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{
  if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||factor==null||factor.signum()<=0)throw new IllegalArgumentException("Producto o factor inválido");
  factor=factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.multiply(factor).setScale(3,RoundingMode.UNNECESSARY);
  if(!p.getUnidadVenta().isPermiteDecimales()&&l.cantidad.multiply(factor).stripTrailingZeros().scale()>0)throw new IllegalArgumentException("Stock fraccionario incompatible");

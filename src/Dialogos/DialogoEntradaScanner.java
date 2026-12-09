@@ -138,12 +138,10 @@ public final class DialogoEntradaScanner extends DialogoEntradaManual {
         try {
             Producto producto = productoDao.buscarParaEscaner(codigo);
             if (producto == null) {
-                estado.setText("Código no encontrado: " + codigo + ". Registrá el artículo antes de recibirlo.");
-                JOptionPane.showMessageDialog(this,
-                        "El código '" + codigo + "' no figura en el catálogo.\n"
-                        + "Usá + NUEVO ARTÍCULO en el formulario de recepción.\n"
-                        + "Después de guardarlo, volvé a escanearlo.",
-                        "Artículo no registrado", JOptionPane.INFORMATION_MESSAGE);
+                if(JOptionPane.showConfirmDialog(this,"Código no registrado. ¿Vincularlo a un artículo existente?\nSi es nuevo, usá + NUEVO ARTÍCULO.","Identificar mercadería",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
+                    new DialogoAsignarCodigo(SwingUtilities.getWindowAncestor(this),codigo).setVisible(true);
+                    estado.setText("Volvé a escanear para recibir la mercadería.");
+                }
                 return;
             }
             if (!producto.isActivo()) {

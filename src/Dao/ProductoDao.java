@@ -301,12 +301,13 @@ public class ProductoDao {
 
         String sql =
                 SELECT_COMPLETO +
-                "WHERE p.codigo_barra = ?";
+                "WHERE p.codigo_barra = ? OR EXISTS (SELECT 1 FROM producto_codigo_alterno a WHERE a.id_producto=p.id_producto AND a.codigo=?)";
 
         try (Connection cn = conexion.getConexion();
              PreparedStatement ps = cn.prepareStatement(sql)) {
 
             ps.setString(1, codigoBarra);
+            ps.setString(2, codigoBarra);
 
             try (ResultSet rs = ps.executeQuery()) {
 
@@ -336,11 +337,12 @@ public class ProductoDao {
         if (codigoLeido == null || codigoLeido.trim().isEmpty()) return null;
         String codigo = codigoLeido.trim();
         String sql = SELECT_COMPLETO +
-                "WHERE p.codigo_barra = ? OR p.codigo = ? ORDER BY p.id_producto";
+                "WHERE p.codigo_barra = ? OR p.codigo = ? OR EXISTS (SELECT 1 FROM producto_codigo_alterno a WHERE a.id_producto=p.id_producto AND a.codigo=?) ORDER BY p.id_producto";
         try (Connection cn = conexion.getConexion();
              PreparedStatement ps = cn.prepareStatement(sql)) {
             ps.setString(1, codigo);
             ps.setString(2, codigo);
+            ps.setString(3, codigo);
             try (ResultSet rs = ps.executeQuery()) {
                 Producto encontrado = null;
                 if (rs.next()) encontrado = mapearProducto(rs);

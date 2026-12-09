@@ -18,18 +18,20 @@ public class AltaMasivaPdfService {
  var similares=indice.buscar(l.codigo,l.descripcion,0); if(similares.isEmpty()) similares=indice.buscar(l.codigo,a.nombre(),0); if(!similares.isEmpty()&&(!autorizadas.contains(l)))throw new IllegalArgumentException("Revisión obligatoria: "+a.nombre()+" / "+similares.get(0).nombre());
  int compra=unidad(c,l.unidad),venta=unidad(c,a.unidadStock());BigDecimal stock=l.cantidad.multiply(a.factor());if(stock.stripTrailingZeros().scale()>3||(!a.unidadStock().equals("KG")&&stock.stripTrailingZeros().scale()>0))throw new IllegalArgumentException("Cantidad incompatible: "+a.nombre());
  // El código del proveedor no es un código comercial global.
- String codigoInterno="PDF-"+UUID.randomUUID().toString();
+ String codigoInterno="TMP-"+UUID.randomUUID().toString();
  try(PreparedStatement q=c.prepareStatement("SELECT id_producto FROM producto WHERE nombre=?")){q.setString(1,a.nombre());try(ResultSet r=q.executeQuery()){if(r.next())throw new IllegalArgumentException("Ya existe un artículo con ese nombre: "+a.nombre()+". Elegí el existente o diferenciá el nombre del nuevo.");}}
 
  BigDecimal costo=l.importe.divide(stock,2,RoundingMode.HALF_UP);int id; var cl=ClasificacionCatalogo.guardar(c,a.clasificacion());
  try(PreparedStatement q=c.prepareStatement("INSERT INTO producto(codigo,nombre,id_unidad_compra,id_unidad_venta,factor_conversion,precio_compra,precio_venta,id_iva,es_pesable,activo,observaciones,id_marca,id_categoria,id_rubro,descripcion) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)",Statement.RETURN_GENERATED_KEYS)){q.setString(1,codigoInterno);q.setString(2,a.nombre());q.setInt(3,compra);q.setInt(4,venta);q.setBigDecimal(5,a.factor());q.setBigDecimal(6,costo);q.setBigDecimal(7,a.precio());q.setInt(8,a.iva());q.setBoolean(9,a.unidadStock().equals("KG"));q.setString(10,"Alta PDF validada; sin ingreso de stock");q.setObject(11,cl.marca());q.setObject(12,cl.categoria());q.setObject(13,cl.rubro());q.setString(14,l.descripcion==null?null:l.descripcion.substring(0,Math.min(500,l.descripcion.length())));q.executeUpdate();try(ResultSet r=q.getGeneratedKeys()){if(!r.next())throw new SQLException("Sin ID");id=r.getInt(1);}}
  // Código estable derivado del ID, sin atribuir un GTIN no verificado.
  String comercial="ART-"+String.format(java.util.Locale.ROOT,"%08d",id);
- try(PreparedStatement q=c.prepareStatement("UPDATE producto SET codigo=? WHERE id_producto=?")){q.setString(1,comercial);q.setInt(2,id);q.executeUpdate();}
+ String etiqueta="SSP-"+id;
+ try(PreparedStatement q=c.prepareStatement("SELECT id_producto FROM producto WHERE id_producto<>? AND (codigo=? OR codigo_barra=?)")){q.setInt(1,id);q.setString(2,etiqueta);q.setString(3,etiqueta);try(ResultSet r=q.executeQuery()){if(r.next())throw new SQLException("Código propio en conflicto: "+etiqueta);}}
+ try(PreparedStatement q=c.prepareStatement("UPDATE producto SET codigo=?, codigo_interno=?, codigo_barra=? WHERE id_producto=?")){q.setString(1,comercial);q.setString(2,comercial);q.setString(3,etiqueta);q.setInt(4,id);q.executeUpdate();}
  codigoInterno=comercial;
  try(PreparedStatement q=c.prepareStatement("INSERT INTO producto_presentacion(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo) VALUES(?,?,?,?,1,1)")){q.setInt(1,id);q.setString(2,l.unidad);q.setInt(3,compra);q.setBigDecimal(4,a.factor());q.executeUpdate();}
  try(PreparedStatement q=c.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?)")){q.setInt(1,p.getIdProveedor());q.setString(2,l.codigo);q.setString(3,l.unidad);q.setString(4,l.descripcion);q.setInt(5,id);q.setBigDecimal(6,a.factor());q.setString(7,a.unidadStock());q.executeUpdate();}
- indice.agregar(new IdentidadPdfService.Entrada(id,codigoInterno,null,a.nombre(),true));ids.put(l,id);
+ indice.agregar(new IdentidadPdfService.Entrada(id,codigoInterno,etiqueta,a.nombre(),true));ids.put(l,id);
  }c.commit();}catch(SQLException|RuntimeException e){c.rollback();throw e;}
  for(var entry:ids.entrySet()){entry.getKey().producto=new Dao.ProductoDao().buscarPorId(entry.getValue());}
  }
