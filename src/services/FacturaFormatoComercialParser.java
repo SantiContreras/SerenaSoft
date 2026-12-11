@@ -40,8 +40,18 @@ public final class FacturaFormatoComercialParser {
  String tail=t.substring(h.end());
  Matcher end=find("^Detalle de (?:Otros )?Tributos|^Importe Neto Gravado",tail);
  String raw=tail.substring(0,end.start());
+ // Los encabezados repetidos de páginas no son parte de un artículo.
+ raw=raw.replaceAll("(?im)^\\h*#\\h+C.digo[^\\r\\n]*Precio Unit\\.[^\\r\\n]*$", "");
  Matcher first=find("^\\s*\\d{3,}\\s+[A-Za-z0-9][A-Za-z0-9._/-]*",raw);
- body=raw.substring(first.start()).replaceAll("(?m)^\\s*\\d{3,}\\s+(?=[A-Za-z0-9])", "");
+ body=raw.substring(first.start());
+ Matcher ordinal=Pattern.compile("(?m)^\\h*(\\d{3,})\\h+(?=[A-Za-z0-9])").matcher(body);
+ int esperado=1;
+ while(ordinal.find()){
+  if(!ordinal.group(1).equals(String.format(Locale.ROOT,"%0"+ordinal.group(1).length()+"d",esperado)))
+   f.alertas.add("Secuencia de renglones inesperada: "+ordinal.group(1)+"; esperado "+esperado);
+  esperado++;
+ }
+ body=ordinal.replaceAll("");
  } else try {body=ExtractorColumnasPDF.detalle(f.original,aFiscal);} catch(Exception ex){body="";}
  if(body.isBlank()) {
  Matcher start=find("^C.digo[\\s\\S]*?Precio Unit\\.",t);int end=find("^Detalle de Otros Tributos|^R.gimen de Transparencia|^Subtotal:\\s*\\$",t.substring(start.end())).start()+start.end();
@@ -49,7 +59,7 @@ public final class FacturaFormatoComercialParser {
  Pattern row=Pattern.compile("^([A-Za-z0-9][A-Za-z0-9._/-]*)\\s+(.+?)\\s+("+N+")\\s+("+U+")\\s+("+N+")\\s+(?:("+N+")\\s+)?("+N+")"+(aFiscal?"\\s+([0-9.,]+%|Exento|No\\s+gravado)\\s+("+N+")":"")+"$",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
  String pending="";BigDecimal sum=BigDecimal.ZERO;
  for(String raw:body.split("\\R")){
- String line=raw.trim();if(line.isEmpty()||line.matches("(?i)%|Bonif|Subtotal|Subtotal IVA|Subt\\. c/|IVA"))continue;
+ String line=raw.trim();if(line.isEmpty()||line.matches("(?i)%|Bonif|Subtotal|Subtotal IVA|Subtotal IVA Subt\\. c/IVA|Subt\\. c/|IVA"))continue;
  if(!pending.isBlank() && !numerado && line.matches("^\\d{8,14}\\s+.*")){f.alertas.add("Renglón no interpretado: "+pending);pending="";} pending=(pending+" "+line).trim();Matcher r=row.matcher(pending);if(!r.matches())continue;
  FacturaPdf.Linea a=new FacturaPdf.Linea();a.codigo=r.group(1);a.descripcion=r.group(2);a.unidad=r.group(4).toUpperCase(Locale.ROOT);if(a.unidad.matches("UN|UNIDAD|UNIDADES"))a.unidad="UN";if(a.unidad.matches("KILO|KILOS|KILOGRAMO|KILOGRAMOS"))a.unidad="KG";
  a.cantidad=n(r.group(3));BigDecimal bruto=n(r.group(5));a.bonificacion=r.group(6)==null?BigDecimal.ZERO:n(r.group(6));a.importe=n(r.group(7));
@@ -58,10 +68,6 @@ public final class FacturaFormatoComercialParser {
  Matcher factor=Pattern.compile("(?iu)\\b"+a.unidad+"\\s*x\\s*(\\d+)").matcher(a.descripcion);
  a.factor=BigDecimal.ONE;a.revisarFactor=!a.unidad.equals("UN")&&!a.unidad.equals("KG");
  if(factor.find() && !a.descripcion.substring(factor.end()).matches("(?i)^\\s*(kg|g|ml|l)\\b.*"))a.factor=new BigDecimal(factor.group(1));
- if(numerado && a.revisarFactor && a.factor.equals(BigDecimal.ONE)){
- Matcher pack=Pattern.compile("(?iu)\\bx\\s*(\\d+)\\s*(?:u|un|unidades)\\b").matcher(a.descripcion);
- if(pack.find())a.factor=new BigDecimal(pack.group(1));
- }
  if(a.factor.signum()<=0)throw new IllegalArgumentException("Factor inválido: "+a.codigo);
  f.lineas.add(a);sum=sum.add(a.importe);pending="";
  }

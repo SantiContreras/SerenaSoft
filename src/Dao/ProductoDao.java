@@ -333,6 +333,21 @@ public class ProductoDao {
      * Detecta también códigos ambiguos entre codigo y codigo_barra de productos distintos.
      * No cambia los métodos históricos utilizados por otras pantallas.
      */
+    public record LecturaVenta(Producto producto, java.math.BigDecimal cantidad) {}
+    public LecturaVenta resolverVentaEscaner(String codigo) throws SQLException {
+        Producto base=buscarParaEscaner(codigo);
+        try(Connection c=conexion.getConexion(); PreparedStatement q=c.prepareStatement("SELECT id_producto,factor_conversion,activo FROM producto_presentacion WHERE codigo_barra=?")){
+            q.setString(1,codigo.trim());try(ResultSet rs=q.executeQuery()){
+                if(!rs.next())return base==null?null:new LecturaVenta(base,java.math.BigDecimal.ONE);
+                if(base!=null)throw new SQLException("Código ambiguo entre envase y presentación");
+                int id=rs.getInt(1);var factor=rs.getBigDecimal(2);
+                if(!rs.getBoolean(3)||rs.next())throw new SQLException("Presentación inactiva o ambigua");
+                Producto p=buscarPorId(id);
+                if(p==null||p.isPesable()||factor==null||factor.signum()<=0||factor.stripTrailingZeros().scale()>0)throw new SQLException("Presentación no apta para venta fija; ingresar peso real o revisar catálogo");
+                return new LecturaVenta(p,factor);
+            }
+        }
+    }
     public Producto buscarParaEscaner(String codigoLeido) throws SQLException {
         if (codigoLeido == null || codigoLeido.trim().isEmpty()) return null;
         String codigo = codigoLeido.trim();

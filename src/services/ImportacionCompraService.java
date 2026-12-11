@@ -27,6 +27,7 @@ public class ImportacionCompraService {
  new MemoriaFacturaPdfService().configurar(c,l,l.producto,l.factor);
  if(!unidad.equalsIgnoreCase(l.producto.getUnidadVenta().getCodigo())||!new ProductoPresentacionDao().existeActiva(prod,l.unidad,l.factor,c))throw new SQLException("Presentación no configurada: "+l.codigo);
  new MemoriaFacturaPdfService().guardar(c,f,p,l,l.producto,l.factor);
+ IdentificacionComercialService.aplicar(c,l,prod,unidad,l.factor);
  long det=insert(c,"INSERT INTO compra_detalle(id_compra,id_producto,unidad_compra,factor_conversion,cantidad,cantidad_stock,costo_unitario,subtotal) VALUES(?,?,?,?,?,?,?,?)",id,prod,l.unidad,l.factor,l.cantidad,stock,money(l.costo),l.importe);
  exec(c,"INSERT INTO stock_producto(id_producto,id_deposito,cantidad) VALUES(?,?,0) ON DUPLICATE KEY UPDATE id_stock=id_stock",prod,dep);BigDecimal anterior;
  try(var q=stmt(c,"SELECT cantidad FROM stock_producto WHERE id_producto=? AND id_deposito=? FOR UPDATE",prod,dep);var r=q.executeQuery()){if(!r.next())throw new SQLException("Stock inexistente");anterior=r.getBigDecimal(1);}

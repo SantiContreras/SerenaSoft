@@ -413,7 +413,8 @@ public class PanelVentas extends javax.swing.JPanel {
         }
         procesandoEscaneo = true;
         try {
-            model.Producto p = new Dao.ProductoDao().buscarParaEscaner(codigo);
+            var lectura = new Dao.ProductoDao().resolverVentaEscaner(codigo);
+            model.Producto p = lectura == null ? null : lectura.producto();
             if (p == null) {
                 java.awt.Toolkit.getDefaultToolkit().beep();
                 javax.swing.JOptionPane.showMessageDialog(this,
@@ -439,7 +440,7 @@ public class PanelVentas extends javax.swing.JPanel {
             }
             lblProducto.setText("Último: " + p.getNombre());
             if (p.isPesable()) abrirDialogoPesable(p);
-            else agregarAlCarrito(p, java.math.BigDecimal.ONE);
+            else agregarAlCarrito(p, lectura.cantidad());
             txtCodigo.setText("");
         } catch (java.sql.SQLException ex) {
             java.awt.Toolkit.getDefaultToolkit().beep();
