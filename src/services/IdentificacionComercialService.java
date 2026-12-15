@@ -3,6 +3,11 @@ import java.sql.*;
 public final class IdentificacionComercialService {
  private IdentificacionComercialService() {}
  public static boolean gtin(String s){if(s==null||!s.matches("[0-9]{8}|[0-9]{12,14}"))return false;int sum=0,w=3;for(int i=s.length()-2;i>=0;i--){sum+=(s.charAt(i)-'0')*w;w=4-w;}return (10-sum%10)%10==s.charAt(s.length()-1)-'0'&&!s.matches("0+");}
+ public static String sugerir(model.FacturaPdf.Linea l){
+ if(!gtin(l.codigo))return "REFERENCIA";
+ if(l.codigo.length()==14)return "PRESENTACION";
+ return "UNIDAD"; // Propuesta EAN FIRST, confirmada por operador para el lote.
+ }
  public static boolean libre(Connection c,String code)throws SQLException{
  String sql="SELECT id_producto FROM producto WHERE codigo=? OR codigo_barra=? OR codigo_interno=? UNION ALL SELECT id_producto FROM producto_codigo_alterno WHERE codigo=? UNION ALL SELECT id_producto FROM producto_presentacion WHERE codigo_barra=?";
  try(PreparedStatement q=c.prepareStatement(sql)){for(int i=1;i<=5;i++)q.setString(i,code);try(ResultSet rs=q.executeQuery()){return !rs.next();}}

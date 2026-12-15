@@ -14,7 +14,7 @@ public class AltaMasivaPdfService {
  var claves=new HashSet<String>();var nombres=new HashSet<String>();var conflictos=new ArrayList<String>();
  for(Alta a:altas){String k=IdentidadPdfService.claveComercial(a.nombre());if(!nombres.add(k))conflictos.add("Repetido en esta factura: "+a.nombre());if(indice.buscar(a.linea().codigo,a.nombre(),0).stream().anyMatch(x->IdentidadPdfService.mismaDescripcion(a.nombre(),x.nombre())))conflictos.add("Ya existe: "+a.nombre());}if(!conflictos.isEmpty())throw new IllegalArgumentException("No se registró ningún producto. Revisá estas coincidencias:\n"+String.join("\n",conflictos));
  for(Alta a:altas){var l=a.linea();if(!claves.add(l.codigo+"\u0000"+l.unidad+"\u0000"+l.descripcion))throw new IllegalArgumentException("La factura repite el código "+l.codigo+" en la misma presentación. Revisá las filas antes de registrar.");}
- for(Alta a:altas){var l=a.linea();if(l.producto!=null||l.codigo==null||l.codigo.isBlank()||a.nombre().isBlank()||a.factor().signum()<=0||a.factor().stripTrailingZeros().scale()>3||a.precio().signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0)throw new IllegalArgumentException("Datos inválidos: "+a.nombre());
+ for(Alta a:altas){try{var l=a.linea();if(l.producto!=null||l.codigo==null||l.codigo.isBlank()||a.nombre().isBlank()||a.factor().signum()<=0||a.factor().stripTrailingZeros().scale()>3||a.precio().signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0)throw new IllegalArgumentException("Datos inválidos: "+a.nombre());
  var similares=indice.buscar(l.codigo,l.descripcion,0); if(similares.isEmpty()) similares=indice.buscar(l.codigo,a.nombre(),0); if(!similares.isEmpty()&&(!autorizadas.contains(l)))throw new IllegalArgumentException("Revisión obligatoria: "+a.nombre()+" / "+similares.get(0).nombre());
  int compra=unidad(c,l.unidad),venta=unidad(c,a.unidadStock());BigDecimal stock=l.cantidad.multiply(a.factor());if(stock.stripTrailingZeros().scale()>3||(!a.unidadStock().equals("KG")&&stock.stripTrailingZeros().scale()>0))throw new IllegalArgumentException("Cantidad incompatible: "+a.nombre());
  // El código del proveedor no es un código comercial global.
@@ -38,6 +38,7 @@ public class AltaMasivaPdfService {
  try(PreparedStatement q=c.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?)")){q.setInt(1,p.getIdProveedor());q.setString(2,l.codigo);q.setString(3,l.unidad);q.setString(4,l.descripcion);q.setInt(5,id);q.setBigDecimal(6,a.factor());q.setString(7,a.unidadStock());q.executeUpdate();}
  IdentificacionComercialService.aplicar(c,l,id,a.unidadStock(),a.factor());
  indice.agregar(new IdentidadPdfService.Entrada(id,codigoInterno,etiqueta,a.nombre(),true));ids.put(l,id);
+ }catch(SQLException ex){throw new SQLException("Producto: "+a.nombre()+" | Código PDF: "+a.linea().codigo+" | "+ex.getMessage(),ex.getSQLState(),ex.getErrorCode(),ex);}
  }c.commit();}catch(SQLException|RuntimeException e){c.rollback();throw e;}
  for(var entry:ids.entrySet()){entry.getKey().producto=new Dao.ProductoDao().buscarPorId(entry.getValue());}
  }
