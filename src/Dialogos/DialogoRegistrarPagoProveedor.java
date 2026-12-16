@@ -134,7 +134,7 @@ public class DialogoRegistrarPagoProveedor extends JDialog {
     }
     private void cargar(){
         try(Connection c=conexion.getConexion()){
-            try(PreparedStatement p=c.prepareStatement("SELECT c.id_compra,c.numero_comprobante,c.total-COALESCE((SELECT SUM(cp.monto) FROM compra_pago cp WHERE cp.id_compra=c.id_compra),0) saldo FROM compra c WHERE c.id_proveedor=? AND c.estado='CONFIRMADA' ORDER BY c.id_compra DESC")){
+            try(PreparedStatement p=c.prepareStatement("SELECT c.id_compra,c.numero_comprobante,COALESCE((SELECT f.total_comprobante FROM compra_fiscal f WHERE f.id_compra=c.id_compra),c.total)-COALESCE((SELECT SUM(cp.monto) FROM compra_pago cp WHERE cp.id_compra=c.id_compra),0) saldo FROM compra c WHERE c.id_proveedor=? AND c.estado='CONFIRMADA' ORDER BY c.id_compra DESC")){
                 p.setInt(1,proveedor);try(ResultSet r=p.executeQuery()){while(r.next()){
                     BigDecimal saldo=r.getBigDecimal(3);if(saldo.signum()>0)compras.addItem(new Opcion(r.getInt(1),"Compra #"+r.getInt(1)+" · "+(r.getString(2)==null?"Sin comprobante":r.getString(2)),saldo));
                 }}

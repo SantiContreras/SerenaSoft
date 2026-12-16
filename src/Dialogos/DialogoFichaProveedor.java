@@ -1256,8 +1256,8 @@ public class DialogoFichaProveedor extends JDialog {
             String ultima="—";
             try(PreparedStatement p=c.prepareStatement(
                 "SELECT c.id_compra,DATE_FORMAT(c.fecha,'%d/%m/%Y'),COALESCE(c.numero_comprobante,''),"+
-                "(SELECT COUNT(*) FROM compra_detalle d WHERE d.id_compra=c.id_compra),c.total,c.estado " +
-                "FROM compra c WHERE c.id_proveedor=? ORDER BY c.fecha DESC,c.id_compra DESC")) {
+                "(SELECT COUNT(*) FROM compra_detalle d WHERE d.id_compra=c.id_compra),COALESCE(f.total_comprobante,c.total),c.estado,COALESCE(g.pagado,0) " +
+                "FROM compra c LEFT JOIN compra_fiscal f ON f.id_compra=c.id_compra LEFT JOIN (SELECT id_compra,SUM(monto) pagado FROM compra_pago GROUP BY id_compra) g ON g.id_compra=c.id_compra WHERE c.id_proveedor=? ORDER BY c.fecha DESC,c.id_compra DESC")) {
                 p.setInt(1,idProveedor);
                 try(ResultSet r=p.executeQuery()) { while(r.next()) {
                     long id=r.getLong(1);String fecha=r.getString(2),factura=r.getString(3),estado=r.getString(6);
@@ -1266,10 +1266,7 @@ public class DialogoFichaProveedor extends JDialog {
                     if(!"CONFIRMADA".equals(estado)) continue;
                     if("—".equals(ultima)) ultima=fecha;
                     comprado=comprado.add(total);
-                    BigDecimal aplicado=BigDecimal.ZERO;
-                    try(PreparedStatement pp=c.prepareStatement("SELECT COALESCE(SUM(monto),0) FROM compra_pago WHERE id_compra=?")) {
-                        pp.setLong(1,id);try(ResultSet x=pp.executeQuery()){if(x.next()) aplicado=x.getBigDecimal(1);}
-                    }
+                    BigDecimal aplicado=r.getBigDecimal(7);
                     pagado=pagado.add(aplicado);
                     BigDecimal saldo=total.subtract(aplicado);
                     String estadoPago=saldo.signum()<=0?"PAGADA":aplicado.signum()==0?"PENDIENTE":"PARCIAL";
@@ -1288,8 +1285,8 @@ public class DialogoFichaProveedor extends JDialog {
             // Extracto por compra/pago, ordenado cronológicamente con saldo acumulado.
             try(PreparedStatement p=c.prepareStatement(
                 "SELECT fecha,clase,ref,debe,haber FROM ("+
-                "SELECT c.fecha fecha,'Compra' clase,CONCAT('#',c.id_compra) ref,c.total debe,0 haber FROM compra c WHERE c.id_proveedor=? AND c.estado='CONFIRMADA' " +
-                "UNION ALL SELECT cp.fecha,'Pago',CONCAT('Compra #',cp.id_compra),0,cp.monto FROM compra_pago cp JOIN compra c ON c.id_compra=cp.id_compra WHERE c.id_proveedor=?"+
+                "SELECT c.fecha fecha,'Compra' clase,CONCAT('#',c.id_compra) ref,COALESCE(f.total_comprobante,c.total) debe,0 haber FROM compra c LEFT JOIN compra_fiscal f ON f.id_compra=c.id_compra WHERE c.id_proveedor=? AND c.estado='CONFIRMADA' " +
+                "UNION ALL SELECT cp.fecha,'Pago',CONCAT('Compra #',cp.id_compra),0,cp.monto FROM compra_pago cp JOIN compra c ON c.id_compra=cp.id_compra WHERE c.id_proveedor=? AND c.estado='CONFIRMADA'"+
                 ") t ORDER BY fecha,CASE WHEN clase='Compra' THEN 0 ELSE 1 END")) {
                 p.setInt(1,idProveedor);p.setInt(2,idProveedor);
                 BigDecimal saldo=BigDecimal.ZERO;

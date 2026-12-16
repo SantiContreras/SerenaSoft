@@ -239,38 +239,27 @@ public class StockProductoDao {
     // LISTAR TODO EL STOCK
     // =========================================================
     public List<StockProducto> listarTodos() {
+        return listarTodos(productoDao.listarTodos(), depositoDao.listarTodos());
+    }
 
-        List<StockProducto> lista
-                = new ArrayList<>();
-
-        String sql
-                = "SELECT * "
-                + "FROM stock_producto "
-                + "ORDER BY id_producto, id_deposito";
-
-        try (Connection cn
-                = conexion.getConexion(); PreparedStatement ps
-                = cn.prepareStatement(sql); ResultSet rs
-                = ps.executeQuery()) {
-
+    // Catálogos de esta carga, nunca cacheados entre operaciones.
+    public List<StockProducto> listarTodos(List<Producto> productos, List<Deposito> depositos) {
+        java.util.Map<Integer,Producto> porProducto = new java.util.HashMap<>();
+        java.util.Map<Integer,Deposito> porDeposito = new java.util.HashMap<>();
+        for (Producto p : productos) porProducto.put(p.getIdProducto(), p);
+        for (Deposito d : depositos) porDeposito.put(d.getIdDeposito(), d);
+        List<StockProducto> lista = new ArrayList<>();
+        try (Connection cn = conexion.getConexion();
+             PreparedStatement ps = cn.prepareStatement("SELECT * FROM stock_producto ORDER BY id_producto,id_deposito");
+             ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-
-                lista.add(
-                        mapearStock(rs)
-                );
+                Producto p = porProducto.get(rs.getInt("id_producto"));
+                Deposito d = porDeposito.get(rs.getInt("id_deposito"));
+                if (p == null || d == null) throw new SQLException("Catálogo incompleto al consultar stock");
+                Timestamp t = rs.getTimestamp("fecha_actualizacion");
+                lista.add(new StockProducto(rs.getLong("id_stock"),p,d,rs.getBigDecimal("cantidad"),t==null?null:t.toLocalDateTime()));
             }
-
-        } catch (SQLException e) {
-
-            System.err.println(
-                    "Error al listar stock:"
-            );
-
-            System.err.println(
-                    e.getMessage()
-            );
-        }
-
+        } catch (SQLException e) { throw new IllegalStateException("No se pudo consultar stock", e); }
         return lista;
     }
 

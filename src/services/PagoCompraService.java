@@ -18,7 +18,7 @@ public final class PagoCompraService {
         try(Connection c=conexion.getConexion()) {return estado(c,idCompra,false);}
     }
     private Estado estado(Connection c,long id,boolean bloquear) throws SQLException {
-        String sql="SELECT total,estado FROM compra WHERE id_compra=?"+(bloquear?" FOR UPDATE":"");
+        String sql="SELECT COALESCE((SELECT f.total_comprobante FROM compra_fiscal f WHERE f.id_compra=c.id_compra),c.total),c.estado FROM compra c WHERE c.id_compra=?"+(bloquear?" FOR UPDATE":"");
         BigDecimal total;
         try(PreparedStatement p=c.prepareStatement(sql)) {
             p.setLong(1,id);try(ResultSet r=p.executeQuery()) {

@@ -1,6 +1,5 @@
 package Dialogos;
 
-import Diseños.EstiloBotones;
 import java.awt.*;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -20,7 +19,15 @@ import model.Deposito;
 public class DialogoBuscarProducto extends JDialog {
 
     private JTextField txtBuscar;
+    private final JLabel estadoCarga = new JLabel("Cargando catálogo…");
+    private boolean listo;
+    private final javax.swing.Timer filtroTimer = new javax.swing.Timer(150, e -> filtrar());
+    private final java.util.Map<Integer,String[]> indice = new java.util.HashMap<>();
     private JButton btnBuscar;
+    private final JLabel detalleNombre = new JLabel("Seleccioná un producto");
+    private final JLabel detallePrecio = new JLabel("—");
+    private final JLabel detalleStock = new JLabel("—");
+    private final java.text.NumberFormat moneda = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.forLanguageTag("es-AR"));
     private JButton btnCancelar;
     private JButton btnAgregar;
 
@@ -84,29 +91,30 @@ public class DialogoBuscarProducto extends JDialog {
 
         inicializarComponentes();
         construirDialogo();
-        cargarProductos();
         configurarEventos();
+        filtroTimer.setRepeats(false);
+        cargarProductos();
 
         setTitle("Buscar Producto");
         setModal(true);
 
         setSize(
                 new Dimension(
-                        900,
-                        540
+                        1120,
+                        650
                 )
         );
 
         setMinimumSize(
                 new Dimension(
-                        820,
+                        850,
                         500
                 )
         );
 
-        EstiloBotones.corregirBotones(
-                getContentPane()
-        );
+        // Estilos locales: no alterar los botones de otros módulos.
+        Rectangle area = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1120, area.width-24), Math.min(650, area.height-24));
         setLocationRelativeTo(parent);
         setResizable(true);
         SwingUtilities.invokeLater(() -> txtBuscar.requestFocusInWindow());
@@ -133,9 +141,9 @@ public class DialogoBuscarProducto extends JDialog {
 
         btnAgregar
                 = crearBoton(
-                        "Seleccionar",
+                        "Agregar · Enter",
                         VERDE,
-                        140
+                        155
                 );
 
         inicializarTabla();
@@ -147,34 +155,34 @@ public class DialogoBuscarProducto extends JDialog {
 //==========================================================
 private void cargarProductos() {
 
-    // -----------------------------------------------------
-    // Depósito utilizado por Entrada Manual
-    // -----------------------------------------------------
-    // El depósito lo determina el circuito que abre el buscador.
-
-    if (depositoPrincipal == null) {
-
-        JOptionPane.showMessageDialog(
-                this,
-                "No se seleccionó un depósito.\n"
-                + "No se podrá consultar el stock actual.",
-                "Depósito",
-                JOptionPane.WARNING_MESSAGE
-        );
-    }
-
-    // -----------------------------------------------------
-    // Productos activos
-    // -----------------------------------------------------
-    productosActivos
-            = productoService.listarActivos();
-
-    // Consultar promociones vigentes antes de construir las filas.
-    cargarPromociones();
-
-    mostrarProductos(
-            productosActivos
-    );
+    btnAgregar.setEnabled(false);
+    new SwingWorker<List<Producto>, Void>() {
+        @Override protected List<Producto> doInBackground() throws Exception {
+            List<Producto> lista = productoService.listarActivos();
+            if (depositoPrincipal != null) {
+                try (java.sql.Connection cn = Configuracion.conexion.getConexion();
+                     java.sql.PreparedStatement ps = cn.prepareStatement(
+                         "SELECT id_producto, cantidad FROM stock_producto WHERE id_deposito=?")) {
+                    ps.setInt(1, depositoPrincipal.getIdDeposito());
+                    try (java.sql.ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) stockCache.put(rs.getInt(1), rs.getBigDecimal(2));
+                    }
+                }
+            }
+            cargarPromociones();
+            for (Producto p : lista) indice.put(p.getIdProducto(), new String[]{
+                normalizar(p.getCodigo()), normalizar(p.getCodigoInterno()), normalizar(p.getCodigoBarra()),
+                normalizar(p.getNombre()), normalizar(p.getMarca()==null?null:p.getMarca().getNombre()),
+                normalizar(p.getCategoria()==null?null:p.getCategoria().getNombre())});
+            return lista;
+        }
+        @Override protected void done() {
+            if (!isDisplayable()) return;
+            try { productosActivos = get(); listo = true; filtrar(); }
+            catch (Exception ex) { estadoCarga.setText("Error al cargar catálogo. Cerrá y reintentá.");
+                System.err.println(ex); }
+        }
+    }.execute();
 }
 
 //==========================================================
@@ -195,21 +203,21 @@ private void cargarProductos() {
     private void mostrarProductos(
             List<Producto> productos) {
 
-        modeloTabla.setRowCount(0);
-
-        for (Producto producto : productos) {
-
-            agregarProductoTabla(
-                    producto
-            );
-        }
+        java.util.Vector<java.util.Vector> filas = new java.util.Vector<>();
+        for (Producto producto : productos) filas.add(new java.util.Vector<>(java.util.Arrays.asList(agregarProductoTabla(producto))));
+        modeloTabla.getDataVector().clear();
+        modeloTabla.getDataVector().addAll(filas);
+        modeloTabla.fireTableDataChanged();
+        estadoCarga.setText(productos.size() + " productos  |  ↑ ↓ navegar · Enter seleccionar · Esc cerrar" + (depositoPrincipal == null ? " | Sin depósito" : ""));
+        tablaProductos.clearSelection();
+        actualizarDetalle();
     }
 
 //==========================================================
 // AGREGAR PRODUCTO A TABLA
 // MOSTRANDO STOCK REAL DEL DEPÓSITO PRINCIPAL
 //==========================================================
-private void agregarProductoTabla(
+private Object[] agregarProductoTabla(
         Producto producto) {
 
     // -----------------------------------------------------
@@ -242,14 +250,7 @@ private void agregarProductoTabla(
     BigDecimal stock
             = BigDecimal.ZERO;
 
-    if (depositoPrincipal != null) {
-
-        stock
-                = stockProductoDao.obtenerCantidad(
-                        producto.getIdProducto(),
-                        depositoPrincipal.getIdDeposito()
-                );
-    }
+    stock = stockCache.getOrDefault(producto.getIdProducto(), BigDecimal.ZERO);
 
     if (stock == null) {
 
@@ -293,17 +294,15 @@ private void agregarProductoTabla(
     // -----------------------------------------------------
     // AGREGAR FILA
     // -----------------------------------------------------
-    modeloTabla.addRow(
-            new Object[]{
+    return new Object[]{
                 producto.getCodigo(),
                 producto.getNombre(),
                 marca,
                 stockMostrar,
                 precio,
-                stock.signum() <= 0 ? "SIN STOCK" : stock.compareTo(new BigDecimal("5")) <= 0 ? "STOCK BAJO" : "DISPONIBLE",
+                depositoPrincipal == null ? "SIN DEPÓSITO" : stock.signum() <= 0 ? "SIN STOCK" : stock.compareTo(new BigDecimal("5")) <= 0 ? "STOCK BAJO" : "DISPONIBLE",
                 promociones.getOrDefault(producto.getIdProducto(), "—")
-            }
-    );
+            };
 }
 
 
@@ -433,6 +432,9 @@ private String formatearStock(
                 );
 
         aplicarHeaderAzul();
+        int[] anchos = {130, 340, 115, 90, 110, 120, 85};
+        for (int i=0;i<anchos.length;i++) tablaProductos.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
+        tablaProductos.getSelectionModel().addListSelectionListener(e -> actualizarDetalle());
         tablaProductos.setRowHeight(36);
         tablaProductos.setShowVerticalLines(false);
         tablaProductos.setGridColor(new Color(229,235,245));
@@ -440,10 +442,19 @@ private String formatearStock(
             @Override public Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int col) {
                 super.getTableCellRendererComponent(t,value,selected,focus,row,col);
                 setBorder(new EmptyBorder(0,9,0,9));
+                setHorizontalAlignment(col==4 ? SwingConstants.RIGHT : col>=3 ? SwingConstants.CENTER : SwingConstants.LEFT);
+                if(col==4 && value instanceof Number) setText(moneda.format(value));
+                setToolTipText(value==null?null:value.toString());
+                setFont(t.getFont().deriveFont(col==5 || col==4 ? Font.BOLD : Font.PLAIN));
                 if(!selected) {
                     setBackground(row%2==0 ? Color.WHITE : new Color(246,249,253));
                     setForeground(AZUL_OSCURO);
-                    if(col==5) setForeground("SIN STOCK".equals(value)?new Color(190,45,45):"STOCK BAJO".equals(value)?new Color(175,110,10):VERDE);
+                    if(col==5) {
+                        boolean disponible = "DISPONIBLE".equals(value);
+                        boolean bajo = "STOCK BAJO".equals(value);
+                        setForeground(disponible ? new Color(12,100,65) : bajo ? new Color(140,83,10) : new Color(165,45,45));
+                        setBackground(disponible ? new Color(226,245,235) : bajo ? new Color(255,241,211) : new Color(253,231,231));
+                    }
                     if(col==6 && "2 x 1".equals(value)) setForeground(VERDE);
                 }
                 return this;
@@ -476,11 +487,11 @@ private String formatearStock(
                         );
 
                 label.setBackground(
-                        AZUL_OSCURO
+                        new Color(231,238,246)
                 );
 
                 label.setForeground(
-                        Color.WHITE
+                        AZUL_OSCURO
                 );
 
                 label.setFont(
@@ -514,204 +525,47 @@ private String formatearStock(
         }
     }
 
+    private JLabel etiqueta(String texto, int tam, int estilo, Color color) {
+        JLabel l = new JLabel(texto); l.setFont(new Font("Segoe UI", estilo, tam)); l.setForeground(color); return l;
+    }
+    private JPanel tarjeta(LayoutManager layout) {
+        JPanel p = new JPanel(layout); p.setBackground(Color.WHITE);
+        p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDE), new EmptyBorder(10,14,10,14))); return p;
+    }
+    private void actualizarDetalle() {
+        int r = tablaProductos.getSelectedRow();
+        boolean valido = listo && r >= 0 && r < modeloTabla.getRowCount();
+        btnAgregar.setEnabled(valido);
+        if (!valido) { detalleNombre.setText("Seleccioná un producto"); detallePrecio.setText("—"); detalleStock.setText("—"); return; }
+        String nombre = String.valueOf(modeloTabla.getValueAt(r,1));
+        detalleNombre.setText(nombre.length()>65 ? nombre.substring(0,62)+"…" : nombre);
+        detalleNombre.setToolTipText(nombre);
+        detallePrecio.setText(moneda.format(modeloTabla.getValueAt(r,4)));
+        detalleStock.setText(modeloTabla.getValueAt(r,3)+"  ·  "+modeloTabla.getValueAt(r,5));
+    }
     private void construirDialogo() {
-
-        setLayout(
-                new BorderLayout()
-        );
-
-        getContentPane().setBackground(
-                FONDO
-        );
-
-        JPanel header
-                = new JPanel();
-
-        header.setLayout(
-                new BoxLayout(
-                        header,
-                        BoxLayout.Y_AXIS
-                )
-        );
-
-        header.setBackground(
-                Color.WHITE
-        );
-
-        header.setBorder(
-                new EmptyBorder(
-                        20,
-                        25,
-                        18,
-                        25
-                )
-        );
-
-        JLabel titulo
-                = new JLabel(
-                        "BUSCAR PRODUCTO"
-                );
-
-        titulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.BOLD,
-                        22
-                )
-        );
-
-        titulo.setForeground(
-                AZUL_OSCURO
-        );
-
-        JLabel subtitulo
-                = new JLabel(
-                        "Busque por código, descripción, marca o categoría"
-                );
-
-        subtitulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.PLAIN,
-                        14
-                )
-        );
-
-        subtitulo.setForeground(
-                Color.GRAY
-        );
-
-        header.add(titulo);
-        header.add(
-                Box.createVerticalStrut(5)
-        );
-        header.add(subtitulo);
-
-        add(
-                header,
-                BorderLayout.NORTH
-        );
-
-        JPanel centro
-                = new JPanel(
-                        new BorderLayout(
-                                0,
-                                15
-                        )
-                );
-
-        centro.setBackground(
-                FONDO
-        );
-
-        centro.setBorder(
-                new EmptyBorder(
-                        15,
-                        20,
-                        15,
-                        20
-                )
-        );
-
-        JPanel buscador
-                = new JPanel(
-                        new BorderLayout(
-                                10,
-                                0
-                        )
-                );
-
-        buscador.setBackground(
-                Color.WHITE
-        );
-
-        buscador.setBorder(
-                BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(
-                                BORDE
-                        ),
-                        new EmptyBorder(
-                                12,
-                                15,
-                                12,
-                                15
-                        )
-                )
-        );
-
-        JLabel lblBuscar
-                = new JLabel(
-                        "Buscar:"
-                );
-
-        lblBuscar.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.BOLD,
-                        13
-                )
-        );
-
-        buscador.add(
-                lblBuscar,
-                BorderLayout.WEST
-        );
-
-        buscador.add(
-                txtBuscar,
-                BorderLayout.CENTER
-        );
-
-        buscador.add(
-                btnBuscar,
-                BorderLayout.EAST
-        );
-
-        centro.add(
-                buscador,
-                BorderLayout.NORTH
-        );
-
-        JScrollPane scroll
-                = new JScrollPane(
-                        tablaProductos
-                );
-
-        centro.add(
-                scroll,
-                BorderLayout.CENTER
-        );
-
-        add(
-                centro,
-                BorderLayout.CENTER
-        );
-
-        JPanel footer
-                = new JPanel(
-                        new FlowLayout(
-                                FlowLayout.RIGHT,
-                                10,
-                                12
-                        )
-                );
-
-        footer.setBackground(
-                Color.WHITE
-        );
-
-        footer.add(
-                btnCancelar
-        );
-
-        footer.add(
-                btnAgregar
-        );
-
-        add(
-                footer,
-                BorderLayout.SOUTH
-        );
+        setLayout(new BorderLayout()); getContentPane().setBackground(FONDO);
+        JPanel header = new JPanel(new BorderLayout(12,0)); header.setBackground(new Color(15,35,67));
+        header.setBorder(new EmptyBorder(15,24,15,24));
+        JPanel titulos = new JPanel(); titulos.setOpaque(false); titulos.setLayout(new BoxLayout(titulos,BoxLayout.Y_AXIS));
+        titulos.add(etiqueta("SERENA SOFT  /  PUNTO DE VENTA",11,Font.BOLD,new Color(155,188,229)));
+        titulos.add(Box.createVerticalStrut(4)); titulos.add(etiqueta("Buscar productos",25,Font.BOLD,Color.WHITE));
+        header.add(titulos,BorderLayout.CENTER); header.add(etiqueta("ESC  Cerrar",12,Font.PLAIN,Color.WHITE),BorderLayout.EAST); add(header,BorderLayout.NORTH);
+        JPanel centro = new JPanel(new BorderLayout(0,10)); centro.setBackground(FONDO); centro.setBorder(new EmptyBorder(12,18,10,18));
+        JPanel buscador = tarjeta(new BorderLayout(10,0));
+        txtBuscar.setFont(new Font("Segoe UI",Font.PLAIN,16)); txtBuscar.setPreferredSize(new Dimension(200,42));
+        txtBuscar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(165,185,210)),new EmptyBorder(0,12,0,12)));
+        txtBuscar.putClientProperty("JTextField.placeholderText","Escaneá un código o escribí nombre, marca o categoría");
+        JButton limpiar = crearBoton("Limpiar",GRIS,88); limpiar.addActionListener(e->{txtBuscar.setText(""); txtBuscar.requestFocusInWindow();});
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT,6,0)); acciones.setOpaque(false); acciones.add(limpiar); acciones.add(btnBuscar);
+        buscador.add(txtBuscar,BorderLayout.CENTER); buscador.add(acciones,BorderLayout.EAST); centro.add(buscador,BorderLayout.NORTH);
+        JScrollPane scroll = new JScrollPane(tablaProductos); scroll.setBorder(BorderFactory.createLineBorder(BORDE)); scroll.getViewport().setBackground(Color.WHITE); centro.add(scroll,BorderLayout.CENTER);
+        estadoCarga.setFont(new Font("Segoe UI",Font.PLAIN,12)); estadoCarga.setForeground(GRIS); centro.add(estadoCarga,BorderLayout.SOUTH); add(centro,BorderLayout.CENTER);
+        JPanel footer = tarjeta(new BorderLayout(12,0));
+        JPanel detalle = new JPanel(); detalle.setOpaque(false); detalle.setLayout(new BoxLayout(detalle,BoxLayout.Y_AXIS));
+        detalle.add(etiqueta("PRODUCTO SELECCIONADO",10,Font.BOLD,GRIS)); detalleNombre.setFont(new Font("Segoe UI",Font.BOLD,14)); detalleNombre.setForeground(AZUL_OSCURO); detalle.add(detalleNombre);
+        detalleStock.setFont(new Font("Segoe UI",Font.PLAIN,12)); detalleStock.setForeground(GRIS); detalle.add(detalleStock); footer.add(detalle,BorderLayout.CENTER);
+        JPanel derecha = new JPanel(new FlowLayout(FlowLayout.RIGHT,10,8)); derecha.setOpaque(false); detallePrecio.setFont(new Font("Segoe UI",Font.BOLD,23)); detallePrecio.setForeground(VERDE); derecha.add(detallePrecio); derecha.add(btnCancelar); derecha.add(btnAgregar); footer.add(derecha,BorderLayout.EAST); add(footer,BorderLayout.SOUTH);
     }
 
     private void configurarEventos() {
@@ -734,21 +588,21 @@ private String formatearStock(
                     public void insertUpdate(
                             javax.swing.event.DocumentEvent e) {
 
-                        filtrar();
+                        filtroTimer.restart();
                     }
 
                     @Override
                     public void removeUpdate(
                             javax.swing.event.DocumentEvent e) {
 
-                        filtrar();
+                        filtroTimer.restart();
                     }
 
                     @Override
                     public void changedUpdate(
                             javax.swing.event.DocumentEvent e) {
 
-                        filtrar();
+                        filtroTimer.restart();
                     }
                 });
 
@@ -759,12 +613,17 @@ private String formatearStock(
 
         btnBuscar.addActionListener(e -> {
 
-            filtrar();
+            filtroTimer.stop(); filtrar();
         });
 
         txtBuscar.addActionListener(e -> {
+            if (filtroTimer.isRunning()) { filtroTimer.stop(); filtrar(); }
+            if (!listo) return;
             if (tablaProductos.getRowCount() > 0) {
-                if(tablaProductos.getSelectedRow()<0) tablaProductos.setRowSelectionInterval(0,0);
+                if(tablaProductos.getSelectedRow()<0) {
+                    tablaProductos.setRowSelectionInterval(0,0);
+                    if(tablaProductos.getRowCount()>1) { tablaProductos.requestFocusInWindow(); return; }
+                }
                 seleccionarProducto();
             }
         });
@@ -801,6 +660,7 @@ private String formatearStock(
 //==========================================================
     private void seleccionarProducto() {
 
+        if (!listo || filtroTimer.isRunning()) return;
         int fila
                 = tablaProductos.getSelectedRow();
 
@@ -874,7 +734,7 @@ private String formatearStock(
             precioSeleccionado = 0;
         }
 
-        stockSeleccionado = stockCache.getOrDefault(producto.getIdProducto(), BigDecimal.ZERO).doubleValue();
+        stockSeleccionado = depositoPrincipal == null ? 0 : stockProductoDao.obtenerCantidad(producto.getIdProducto(), depositoPrincipal.getIdDeposito()).doubleValue();
 
         seleccionado = true;
 
@@ -885,6 +745,7 @@ private String formatearStock(
 // FILTRAR PRODUCTOS
 //==========================================================
     private void filtrar() {
+        if (!listo) return;
 
         String texto
                 = normalizar(
@@ -913,67 +774,8 @@ private String formatearStock(
 
         for (Producto producto : productosActivos) {
 
-            String codigo
-                    = normalizar(
-                            producto.getCodigo()
-                    );
-
-            String codigoInterno
-                    = normalizar(
-                            producto.getCodigoInterno()
-                    );
-
-            String codigoBarra
-                    = normalizar(
-                            producto.getCodigoBarra()
-                    );
-
-            String nombre
-                    = normalizar(
-                            producto.getNombre()
-                    );
-
-            //==================================================
-            // MARCA
-            //==================================================
-            String marca = "";
-
-            if (producto.getMarca() != null) {
-
-                marca = normalizar(
-                        producto
-                                .getMarca()
-                                .getNombre()
-                );
-            }
-
-            //==================================================
-            // CATEGORÍA
-            //==================================================
-            String categoria = "";
-
-            if (producto.getCategoria() != null) {
-
-                categoria = normalizar(
-                        producto
-                                .getCategoria()
-                                .getNombre()
-                );
-            }
-
-            //==================================================
-            // COINCIDENCIA
-            //==================================================
-            if (codigo.contains(texto)
-                    || codigoInterno.contains(texto)
-                    || codigoBarra.contains(texto)
-                    || nombre.contains(texto)
-                    || marca.contains(texto)
-                    || categoria.contains(texto)) {
-
-                filtrados.add(
-                        producto
-                );
+            for (String campo : indice.get(producto.getIdProducto())) {
+                if (campo.contains(texto)) { filtrados.add(producto); break; }
             }
         }
 
@@ -1059,6 +861,10 @@ private String formatearStock(
                 Color.WHITE
         );
 
+        boton.putClientProperty("JButton.buttonType", "roundRect");
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        boton.setBorder(new EmptyBorder(8,12,8,12));
+        boton.setOpaque(true);
         boton.setFocusPainted(
                 false
         );

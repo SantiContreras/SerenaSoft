@@ -319,7 +319,7 @@ public class PanelStock extends javax.swing.JPanel {
         comboDeposito.setFont(new Font("Segoe UI", Font.BOLD, 12));
         comboDeposito.setPreferredSize(new Dimension(220,39));
         comboDeposito.addItem("Todos los depósitos");
-        for (Deposito d : new DepositoDao().listarActivos()) comboDeposito.addItem(d.getNombre());
+
         btnEntrada.setIcon(icono("plus", Color.WHITE));
         btnSalida.setIcon(icono("minus", Color.WHITE));
         btnAjuste.setIcon(icono("tools", Color.WHITE));
@@ -1097,17 +1097,19 @@ public class PanelStock extends javax.swing.JPanel {
 //==========================================================
     private final java.util.Map<Integer,String> referenciasProveedor = new java.util.HashMap<>();
     private void cargarStock() {
+        long inicio = System.nanoTime();
         referenciasProveedor.clear();
         try (var cn=Configuracion.conexion.getConexion(); var ps=cn.prepareStatement("SELECT id_producto,codigo_pdf FROM factura_pdf_equivalencia"); var rs=ps.executeQuery()) {
             while(rs.next()) referenciasProveedor.merge(rs.getInt(1),rs.getString(2),(a,b)->a+" "+b);
         } catch(java.sql.SQLException ex) { JOptionPane.showMessageDialog(this,"No se pudieron cargar referencias de proveedor: "+ex.getMessage()); }
-        modeloStock.setRowCount(0);
         idsPorCodigo.clear();
         List<Producto> productos = productoDao.listarTodos();
-        stockCargado = stockProductoDao.listarTodos();
+        List<Deposito> todosDepositos = new DepositoDao().listarTodos();
+        stockCargado = stockProductoDao.listarTodos(productos, todosDepositos);
         if (productos == null) productos = java.util.Collections.emptyList();
         if (stockCargado == null) stockCargado = java.util.Collections.emptyList();
 
+        java.util.List<Object[]> filasStock = new java.util.ArrayList<>();
         java.util.Set<Integer> conStock = new java.util.HashSet<>();
         BigDecimal valor = BigDecimal.ZERO;
         int activos = 0;
@@ -1127,27 +1129,31 @@ public class PanelStock extends javax.swing.JPanel {
             BigDecimal cantidad = stock.getCantidad() == null ? BigDecimal.ZERO : stock.getCantidad();
             if(cantidad.signum()>0) conStock.add(p.getIdProducto());
             valor = valor.add(cantidad.multiply(p.getPrecioCompra() == null ? BigDecimal.ZERO : p.getPrecioCompra()));
-            agregarFilaStock(p, d == null ? "Sin depósito" : d.getNombre(), cantidad);
+            agregarFilaStock(filasStock, p, d == null ? "Sin depósito" : d.getNombre(), cantidad);
         }
         // Productos sin registro de stock también deben aparecer.
-        List<Deposito> depositosActivos = new DepositoDao().listarActivos();
+        List<Deposito> depositosActivos = todosDepositos.stream().filter(Deposito::isActivo).toList();
         for (Producto p : productos) {
             if (p != null) for (Deposito d : depositosActivos) {
-                if (!productosConFila.contains(p.getIdProducto()+":"+d.getIdDeposito())) agregarFilaStock(p,d.getNombre(),BigDecimal.ZERO);
+                if (!productosConFila.contains(p.getIdProducto()+":"+d.getIdDeposito())) agregarFilaStock(filasStock, p,d.getNombre(),BigDecimal.ZERO);
             }
         }
+        modeloStock.getDataVector().clear();
+        for (Object[] datos : filasStock) modeloStock.getDataVector().add(new java.util.Vector<>(java.util.Arrays.asList(datos)));
+        modeloStock.fireTableDataChanged();
         lblTotalArticulos.setText(String.valueOf(productos.size()));
         lblActivos.setText(String.valueOf(activos));
         lblTotalStock.setText(String.valueOf(conStock.size()));
         lblValorInventario.setText(formatearDinero(valor));
         limpiarDetalle();
+        System.out.printf("[PERF] Stock: %d filas, %.1f ms%n", filasStock.size(), (System.nanoTime()-inicio)/1e6);
     }
 
-    private void agregarFilaStock(Producto p, String deposito, BigDecimal cantidad) {
+    private void agregarFilaStock(java.util.List<Object[]> filasStock, Producto p, String deposito, BigDecimal cantidad) {
         BigDecimal minimo = p.getStockMinimo() == null ? BigDecimal.ZERO : p.getStockMinimo();
         BigDecimal compra = p.getPrecioCompra() == null ? BigDecimal.ZERO : p.getPrecioCompra();
         BigDecimal venta = p.getPrecioVenta() == null ? BigDecimal.ZERO : p.getPrecioVenta();
-        modeloStock.addRow(new Object[]{
+        filasStock.add(new Object[]{
             p.getCodigo(), p.getNombre(),
             p.getMarca() == null ? "-" : p.getMarca().getNombre(),
             p.getCategoria() == null ? "-" : p.getCategoria().getNombre(),

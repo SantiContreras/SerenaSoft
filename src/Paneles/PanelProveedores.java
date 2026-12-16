@@ -81,22 +81,51 @@ public class PanelProveedores extends JPanel {
         tabla.getRowSorter().addRowSorterListener(e -> contador.setText("Listado de Proveedores ("+tabla.getRowCount()+")"));
         SwingUtilities.invokeLater(this::cargar);
     }
-    private void abrirFicha(){Proveedor p=seleccionado();if(p==null)return;DialogoFichaProveedor d=new DialogoFichaProveedor(SwingUtilities.getWindowAncestor(this),p.getIdProveedor(),p.getRazonSocial(),p.getCuit(),p.getTelefono(),p.isActivo()?"Activo":"Inactivo");d.setVisible(true);cargar();}
+    private void abrirFicha(){if(cargando)return;Proveedor p=seleccionado();if(p==null)return;DialogoFichaProveedor d=new DialogoFichaProveedor(SwingUtilities.getWindowAncestor(this),p.getIdProveedor(),p.getRazonSocial(),p.getCuit(),p.getTelefono(),p.isActivo()?"Activo":"Inactivo");d.setVisible(true);cargar();}
     private Proveedor seleccionado(){int row=tabla.getSelectedRow();if(row<0){JOptionPane.showMessageDialog(this,"Seleccioná un proveedor de la tabla.");return null;}int id=((Number)modelo.getValueAt(tabla.convertRowIndexToModel(row),0)).intValue();return proveedores.get(id);}
-    private void cargar(){int selected=-1;int row=tabla.getSelectedRow();if(row>=0)selected=((Number)modelo.getValueAt(tabla.convertRowIndexToModel(row),0)).intValue();try{
-        List<Proveedor> lista=dao.listarTodos();proveedores.clear();saldos.clear();fechas.clear();modelo.setRowCount(0);
+    private boolean cargando;
+    private static class DatosProveedores {
+        List<Proveedor> lista;
+        Map<Integer,BigDecimal> saldos=new HashMap<>();
+        Map<Integer,String> fechas=new HashMap<>();
+    }
+    private void cargar(){
+        if(cargando)return;
+        int row=tabla.getSelectedRow();
+        final int seleccion=row<0?-1:((Number)modelo.getValueAt(tabla.convertRowIndexToModel(row),0)).intValue();
+        cargando=true;
+        JButton[] acciones={nuevo,editar,ficha,baja,imprimir,actualizarBtn};
+        boolean[] habilitados=new boolean[acciones.length];
+        for(int i=0;i<acciones.length;i++){habilitados[i]=acciones[i].isEnabled();acciones[i].setEnabled(false);}
+        contador.setText("Consultando proveedores...");
+        new SwingWorker<DatosProveedores,Void>(){
+            protected DatosProveedores doInBackground() throws Exception {
+                DatosProveedores datos=new DatosProveedores();
+                datos.lista=dao.listarTodos();
         try(Connection cn=conexion.getConexion()){
             // Se usan las mismas compras confirmadas y pagos que la ficha del proveedor.
             String sql="SELECT p.id_proveedor, COALESCE(c.comprado,0)-COALESCE(g.pagado,0) AS saldo, c.ultima " +
-                "FROM proveedor p LEFT JOIN (SELECT id_proveedor,SUM(total) comprado,MAX(fecha) ultima FROM compra WHERE estado='CONFIRMADA' GROUP BY id_proveedor)c ON c.id_proveedor=p.id_proveedor " +
-                "LEFT JOIN (SELECT id_proveedor,SUM(importe) pagado FROM pago_proveedor GROUP BY id_proveedor)g ON g.id_proveedor=p.id_proveedor";
-            try(PreparedStatement ps=cn.prepareStatement(sql);ResultSet rs=ps.executeQuery()){while(rs.next()){int id=rs.getInt(1);BigDecimal s=rs.getBigDecimal(2);saldos.put(id,s==null?BigDecimal.ZERO:s.max(BigDecimal.ZERO));Timestamp f=rs.getTimestamp(3);fechas.put(id,f==null?"—":f.toLocalDateTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));}}
+                "FROM proveedor p LEFT JOIN (SELECT c.id_proveedor,SUM(COALESCE(f.total_comprobante,c.total)) comprado,MAX(c.fecha) ultima FROM compra c LEFT JOIN compra_fiscal f ON f.id_compra=c.id_compra WHERE c.estado='CONFIRMADA' GROUP BY c.id_proveedor)c ON c.id_proveedor=p.id_proveedor " +
+                "LEFT JOIN (SELECT c.id_proveedor,SUM(cp.monto) pagado FROM compra_pago cp JOIN compra c ON c.id_compra=cp.id_compra WHERE c.estado='CONFIRMADA' GROUP BY c.id_proveedor)g ON g.id_proveedor=p.id_proveedor";
+            try(PreparedStatement ps=cn.prepareStatement(sql);ResultSet rs=ps.executeQuery()){while(rs.next()){int id=rs.getInt(1);BigDecimal s=rs.getBigDecimal(2);datos.saldos.put(id,s==null?BigDecimal.ZERO:s.max(BigDecimal.ZERO));Timestamp f=rs.getTimestamp(3);datos.fechas.put(id,f==null?"—":f.toLocalDateTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));}}
         }
+                return datos;
+            }
+            protected void done(){
+                try{
+                    DatosProveedores datos=get();
+                    List<Proveedor> lista=datos.lista;
+                    proveedores.clear();saldos.clear();fechas.clear();modelo.setRowCount(0);
+                    saldos.putAll(datos.saldos);fechas.putAll(datos.fechas);
         for(Proveedor p:lista){int id=p.getIdProveedor();proveedores.put(id,p);modelo.addRow(new Object[]{id,nn(p.getCuit()),nn(p.getRazonSocial()),nn(p.getPersonaContacto()),nn(p.getTelefono()),p.isActivo()?"Activo":"Inactivo",fechas.getOrDefault(id,"—"),saldos.getOrDefault(id,BigDecimal.ZERO)});}
         int a=0,d=0;for(Proveedor p:lista){if(p.isActivo())a++;if(saldos.getOrDefault(p.getIdProveedor(),BigDecimal.ZERO).signum()>0)d++;}
         total.setText(""+lista.size());activos.setText(""+a);deudores.setText(""+d);inactivos.setText(""+(lista.size()-a));filtrar();
-        if(selected>0)for(int i=0;i<modelo.getRowCount();i++)if(((Number)modelo.getValueAt(i,0)).intValue()==selected){int vr=tabla.convertRowIndexToView(i);if(vr>=0)tabla.setRowSelectionInterval(vr,vr);break;}
-    }catch(Exception ex){error(ex);}}
+        if(seleccion>0)for(int i=0;i<modelo.getRowCount();i++)if(((Number)modelo.getValueAt(i,0)).intValue()==seleccion){int vr=tabla.convertRowIndexToView(i);if(vr>=0)tabla.setRowSelectionInterval(vr,vr);break;}
+                }catch(Exception ex){error(ex);}
+                finally{cargando=false;for(int i=0;i<acciones.length;i++)acciones[i].setEnabled(habilitados[i]);}
+            }
+        }.execute();
+    }
     private void filtrar(){String q=buscar.getText().trim().toLowerCase(Locale.ROOT);String st=(String)estado.getSelectedItem();TableRowSorter<DefaultTableModel> sorter=(TableRowSorter<DefaultTableModel>)tabla.getRowSorter();sorter.setRowFilter(new RowFilter<DefaultTableModel,Integer>(){@Override public boolean include(Entry<? extends DefaultTableModel,? extends Integer> e){int r=e.getIdentifier();String datos=(""+modelo.getValueAt(r,1)+" "+modelo.getValueAt(r,2)+" "+modelo.getValueAt(r,3)+" "+modelo.getValueAt(r,4)).toLowerCase(Locale.ROOT);boolean ok=datos.contains(q);String es=""+modelo.getValueAt(r,5);BigDecimal s=(BigDecimal)modelo.getValueAt(r,7);return ok&&("Todos".equals(st)||("Activos".equals(st)&&"Activo".equals(es))||("Inactivos".equals(st)&&"Inactivo".equals(es))||("Con deuda".equals(st)&&s.signum()>0));}});contador.setText("Listado de Proveedores ("+tabla.getRowCount()+")");}
     private static String nn(String s){return s==null?"":s;}
     private void error(Exception ex){JOptionPane.showMessageDialog(this,"No se pudieron cargar o guardar los datos.\n"+ex.getMessage(),"Proveedores",JOptionPane.ERROR_MESSAGE);}

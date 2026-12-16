@@ -70,6 +70,7 @@ public class PanelVentas extends javax.swing.JPanel {
     private java.math.BigDecimal descuentoPromoCarrito() {
         java.math.BigDecimal total=java.math.BigDecimal.ZERO;
         productosPromocionados.clear();
+        if(carrito.isEmpty()){promocionesCargadas=true;return dinero(total);}
         // El servidor es la fuente definitiva; si falla la consulta, no habilitar cobros.
         try(java.sql.Connection c=Configuracion.conexion.getConexion()) {
             for(LineaCarrito l:carrito.values()) {
@@ -167,9 +168,10 @@ public class PanelVentas extends javax.swing.JPanel {
         if (!carrito.isEmpty() || ventaPendiente != null) return;
         model.Deposito anterior = (model.Deposito) depositoVenta.getSelectedItem();
         depositoVenta.removeAllItems();
-        model.Deposito principal = new Dao.DepositoDao().buscarPrincipal();
+        java.util.List<model.Deposito> disponibles = new Dao.DepositoDao().listarActivos();
+        model.Deposito principal = disponibles.stream().filter(model.Deposito::isEsPrincipal).findFirst().orElse(null);
         if (principal != null) depositoVenta.addItem(principal);
-        for (model.Deposito d : new Dao.DepositoDao().listarActivos()) {
+        for (model.Deposito d : disponibles) {
             if (principal == null || d.getIdDeposito() != principal.getIdDeposito()) depositoVenta.addItem(d);
         }
         if (anterior != null) for (int i=0;i<depositoVenta.getItemCount();i++) {
