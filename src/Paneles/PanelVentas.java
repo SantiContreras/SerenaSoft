@@ -701,7 +701,7 @@ public class PanelVentas extends javax.swing.JPanel {
         // TITULO
         //====================================================
         JLabel titulo
-                = new JLabel("PRODUCTO");
+                = new JLabel("CÓDIGO DE BARRAS / PRODUCTO");
 
         titulo.setFont(
                 new Font(
@@ -730,7 +730,7 @@ public class PanelVentas extends javax.swing.JPanel {
         //====================================================
         JLabel subtitulo
                 = new JLabel(
-                        "Ingrese, busque o escanee el código del producto"
+                        "Escaneá el código de barras o ingresalo manualmente y presioná Enter"
                 );
 
         subtitulo.setFont(
@@ -763,12 +763,7 @@ public class PanelVentas extends javax.swing.JPanel {
 
         filaCodigo.setOpaque(false);
 
-        filaCodigo.setLayout(
-                new BoxLayout(
-                        filaCodigo,
-                        BoxLayout.X_AXIS
-                )
-        );
+        filaCodigo.setLayout(new BorderLayout(10, 0));
 
         filaCodigo.setMaximumSize(
                 new Dimension(
@@ -784,24 +779,26 @@ public class PanelVentas extends javax.swing.JPanel {
                 new Font(
                         "Segoe UI",
                         Font.BOLD,
-                        22
+                        28
                 )
         );
 
         txtCodigo.setText("");
-
+        txtCodigo.setToolTipText("Escanear o ingresar código de barras");
+        txtCodigo.putClientProperty("serena.placeholder", "Escanear o ingresar código de barras");
+        txtCodigo.setForeground(new Color(15,50,110));
         txtCodigo.setPreferredSize(
                 new Dimension(
-                        320,
-                        40
+                        760,
+                        58
                 )
         );
 
-        txtCodigo.setMinimumSize(new Dimension(100,40));
+        txtCodigo.setMinimumSize(new Dimension(100,58));
         txtCodigo.setMaximumSize(
                 new Dimension(
-                        320,
-                        40
+                        Integer.MAX_VALUE,
+                        58
                 )
         );
 
@@ -830,13 +827,9 @@ public class PanelVentas extends javax.swing.JPanel {
                 )
         );
 
-        filaCodigo.add(txtCodigo);
-
-        filaCodigo.add(
-                Box.createHorizontalStrut(10)
-        );
-
-        filaCodigo.add(btnScan);
+        filaCodigo.add(txtCodigo, BorderLayout.CENTER);
+        filaCodigo.add(btnScan, BorderLayout.EAST);
+        btnScan.setPreferredSize(new Dimension(64,58));
 
 
 
@@ -967,6 +960,10 @@ public class PanelVentas extends javax.swing.JPanel {
 
         for (RSButtonRound boton : botones) {
 
+            if(boton.getIcon() instanceof ImageIcon ico) boton.setIcon(new ImageIcon(ico.getImage().getScaledInstance(20,20,java.awt.Image.SCALE_SMOOTH)));
+            boton.setMargin(new java.awt.Insets(2,3,2,3));
+            boton.setFont(new Font("Segoe UI",Font.BOLD,12));
+            boton.setToolTipText(boton.getText());
             boton.setPreferredSize(
                     sizeBtn
             );
@@ -1073,12 +1070,16 @@ public class PanelVentas extends javax.swing.JPanel {
         recargarDepositos.addActionListener(e -> cargarDepositosVenta());
         filaDeposito.add(recargarDepositos);
         filaDeposito.setToolTipText("Las ventas descuentan existencias del depósito seleccionado.");
-        filaDeposito.setMaximumSize(filaDeposito.getPreferredSize());
-        filaCodigo.add(Box.createHorizontalStrut(12));
-        filaCodigo.add(filaDeposito);
-        filaCodigo.add(Box.createHorizontalGlue());
+        alinearIzquierda(filaDeposito);
+        subPanelProducto.add(Box.createVerticalStrut(6));
+        subPanelProducto.add(filaDeposito);
         alinearIzquierda(filaCodigo);
+        filaCodigo.setMaximumSize(new Dimension(Integer.MAX_VALUE,58));
+        filaCodigo.setPreferredSize(new Dimension(600,58));
+        filaCodigo.setMinimumSize(new Dimension(160,58));
+        subPanelProducto.setAlignmentX(Component.LEFT_ALIGNMENT);
         subPanelProducto.setPreferredSize(null);
+        subPanelProducto.setMaximumSize(new Dimension(Integer.MAX_VALUE, subPanelProducto.getPreferredSize().height));
         cargarDepositosVenta();
         subPanelProducto.revalidate();
         subPanelProducto.repaint();
@@ -1192,7 +1193,8 @@ public class PanelVentas extends javax.swing.JPanel {
                 )
         );
 
-        tabla.setRowHeight(32);
+        util.PremiumUI.tabla(tabla);
+        tabla.setFont(new Font("Segoe UI", Font.BOLD, 17)); tabla.setRowHeight(46);
 
         tabla.setShowHorizontalLines(true);
         tabla.setShowVerticalLines(false);
@@ -1281,14 +1283,14 @@ public class PanelVentas extends javax.swing.JPanel {
         // ALINEACION COLUMNAS
         //==========================================================
         DefaultTableCellRenderer centro
-                = new DefaultTableCellRenderer();
+                = util.PremiumUI.rendererVenta();
 
         centro.setHorizontalAlignment(
                 SwingConstants.CENTER
         );
 
         DefaultTableCellRenderer derecha
-                = new DefaultTableCellRenderer();
+                = util.PremiumUI.rendererVenta();
 
         derecha.setHorizontalAlignment(
                 SwingConstants.RIGHT
@@ -1645,7 +1647,7 @@ public class PanelVentas extends javax.swing.JPanel {
         panelIzquierdo.setOpaque(false);
 
         // Alturas
-        subPanelProducto.setPreferredSize(new Dimension(0, 190));
+        subPanelProducto.setPreferredSize(new Dimension(0, 225));
         subPanelClientes.setPreferredSize(new Dimension(0, 65));
 
         panelIzquierdo.add(subPanelProducto, BorderLayout.NORTH);

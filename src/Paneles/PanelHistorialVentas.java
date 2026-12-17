@@ -239,7 +239,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
                 )
         );
 
-        panel.setOpaque(false);
+        panel.setOpaque(true); panel.setBackground(new Color(15,35,67)); panel.setBorder(new EmptyBorder(14,20,14,20)); panel.setMaximumSize(new Dimension(Integer.MAX_VALUE,85));
 
         panel.setAlignmentX(
                 Component.LEFT_ALIGNMENT
@@ -259,7 +259,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         );
 
         titulo.setForeground(
-                AZUL_OSCURO
+                Color.WHITE
         );
 
         JLabel subtitulo =
@@ -276,7 +276,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         );
 
         subtitulo.setForeground(
-                GRIS
+                new Color(210,228,249)
         );
 
         panel.add(titulo);
@@ -639,7 +639,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         tarjeta.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(
-                                BORDE
+                                BORDE, 1, true
                         ),
                         new EmptyBorder(
                                 12,
@@ -651,7 +651,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         );
 
         JLabel lblTitulo =
-                new JLabel(titulo);
+                new JLabel(titulo, util.PremiumUI.icon("manual",colorValor,22), javax.swing.SwingConstants.LEFT);
 
         lblTitulo.setFont(
                 new Font(
@@ -795,9 +795,9 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
 
     /** Barra fija al pie: no es necesario desplazarse para usar los botones. */
     private JPanel crearBarraAcciones() {
-        JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 9));
+        JPanel botones = new JPanel(new java.awt.GridLayout(1,5,8,0));
         botones.setBackground(Color.WHITE);
-        botones.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, BORDE));
+        botones.setBorder(BorderFactory.createEmptyBorder(9,12,9,12));
         btnVerDetalle = crearBoton("VER DETALLE", AZUL_OSCURO, 130);
         btnReimprimir = crearBoton("REIMPRIMIR TICKET", AZUL, 165);
         btnAnular = crearBoton("ANULAR / DEVOLVER", ROJO, 160);
@@ -894,6 +894,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         tablaVentas.getTableHeader()
                 .setReorderingAllowed(false);
 
+        util.PremiumUI.tabla(tablaVentas);
         aplicarHeaderAzul();
     }
 
@@ -1078,7 +1079,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
                     .append("  Recibido: ").append(dinero(rs.getBigDecimal(3))).append("  Cambio: ").append(dinero(rs.getBigDecimal(4))).append("\n");}
             }
             javax.swing.JTextArea area=new javax.swing.JTextArea(sb.toString(),19,65);area.setEditable(false);area.setFont(new Font("Segoe UI",Font.PLAIN,14));
-            JOptionPane.showMessageDialog(this,new JScrollPane(area),"Detalle de venta",JOptionPane.INFORMATION_MESSAGE);
+            util.PremiumUI.detalle(this,sb.toString());
         } catch(Exception ex){JOptionPane.showMessageDialog(this,"Error al ver detalle: "+ex.getMessage());}
     }
 
@@ -1378,7 +1379,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         campo.setPreferredSize(
                 new Dimension(
                         145,
-                        32
+                        40
                 )
         );
 
@@ -1390,6 +1391,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
                 )
         );
 
+        util.PremiumUI.campo(campo);
         return campo;
     }
 
@@ -1402,7 +1404,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
         combo.setPreferredSize(
                 new Dimension(
                         150,
-                        32
+                        40
                 )
         );
 
@@ -1414,6 +1416,7 @@ public class PanelHistorialVentas extends javax.swing.JPanel {
                 )
         );
 
+        combo.setBackground(Color.WHITE); combo.setForeground(new Color(15,35,67)); combo.setFont(new Font("Segoe UI",Font.PLAIN,14));
         return combo;
     }
 

@@ -111,7 +111,7 @@ public class DialogoVentaFinalizada extends JDialog {
 
         setModal(true);
 
-        setSize(new Dimension(620, 610));
+        setSize(new Dimension(680, 620));
 
         setMinimumSize(new Dimension(580, 580));
 
@@ -212,7 +212,7 @@ public class DialogoVentaFinalizada extends JDialog {
         );
 
         header.setBackground(
-                Color.WHITE
+                new Color(15,35,67)
         );
 
         header.setBorder(
@@ -229,7 +229,7 @@ public class DialogoVentaFinalizada extends JDialog {
         //======================================================
         JLabel icono =
                 new JLabel(
-                        "✓",
+                        util.PremiumUI.icon("check", VERDE, 54),
                         SwingConstants.CENTER
                 );
 
@@ -245,7 +245,7 @@ public class DialogoVentaFinalizada extends JDialog {
                 Color.WHITE
         );
 
-        icono.setOpaque(true);
+        icono.setOpaque(false);
 
         icono.setBackground(
                 VERDE
@@ -281,19 +281,19 @@ public class DialogoVentaFinalizada extends JDialog {
         //======================================================
         JLabel titulo =
                 new JLabel(
-                        "VENTA REALIZADA"
+                        "¡VENTA REALIZADA CON ÉXITO!"
                 );
 
         titulo.setFont(
                 new Font(
                         "Segoe UI",
                         Font.BOLD,
-                        23
+                        26
                 )
         );
 
         titulo.setForeground(
-                AZUL_OSCURO
+                Color.WHITE
         );
 
         titulo.setAlignmentX(
@@ -302,7 +302,7 @@ public class DialogoVentaFinalizada extends JDialog {
 
         JLabel subtitulo =
                 new JLabel(
-                        "La venta se registró correctamente"
+                        "Cobro registrado correctamente. Ya podés iniciar una nueva venta."
                 );
 
         subtitulo.setFont(
@@ -314,7 +314,7 @@ public class DialogoVentaFinalizada extends JDialog {
         );
 
         subtitulo.setForeground(
-                GRIS
+                new Color(210,228,249)
         );
 
         subtitulo.setAlignmentX(
@@ -414,10 +414,9 @@ public class DialogoVentaFinalizada extends JDialog {
 
         contenido.add(panelAuditoria);
 
-        add(
-                contenido,
-                BorderLayout.CENTER
-        );
+        javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(contenido);
+        scroll.setBorder(null);scroll.getVerticalScrollBar().setUnitIncrement(16);
+        add(scroll, BorderLayout.CENTER);
 
         //======================================================
         // BOTONES
@@ -990,7 +989,7 @@ public class DialogoVentaFinalizada extends JDialog {
 
         DecimalFormat formato =
                 new DecimalFormat(
-                        "#,##0.00"
+                        "#,##0.00", java.text.DecimalFormatSymbols.getInstance(new java.util.Locale("es","AR"))
                 );
 
         return "$ "

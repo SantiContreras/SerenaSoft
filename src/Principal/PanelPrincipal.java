@@ -77,6 +77,7 @@ public class PanelPrincipal extends javax.swing.JFrame {
 // CONSTRUCTOR PRINCIPAL
 //==========================================================
     public PanelPrincipal(String usuario) {
+        util.PremiumUI.instalar();
 
         initComponents();
 
@@ -85,6 +86,7 @@ public class PanelPrincipal extends javax.swing.JFrame {
         setBackground(new Color(236, 240, 245));
 
         setSize(1200, 700);
+        setExtendedState(java.awt.Frame.MAXIMIZED_BOTH);
 
         setLocationRelativeTo(null);
 
@@ -581,8 +583,12 @@ public class PanelPrincipal extends javax.swing.JFrame {
             JPopupMenu menuCompras = new JPopupMenu();
             JMenuItem proveedores = new JMenuItem("Gestión de proveedores");
             JMenuItem historial = new JMenuItem("Historial de compras y facturas");
-            proveedores.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-            historial.setFont(new Font("Segoe UI", Font.BOLD, 13));
+            proveedores.setFont(new Font("Segoe UI", Font.BOLD, 15));
+            proveedores.setIcon(util.PremiumUI.icon("manual",new Color(20,80,150),24));
+            historial.setIcon(util.PremiumUI.icon("pdf",new Color(20,80,150),24));
+            for(JMenuItem item:new JMenuItem[]{proveedores,historial}){item.setPreferredSize(new Dimension(290,48));item.setIconTextGap(12);item.setBorder(javax.swing.BorderFactory.createEmptyBorder(8,14,8,14));item.setForeground(new Color(15,35,67));}
+            menuCompras.setBorder(javax.swing.BorderFactory.createLineBorder(new Color(190,207,229)));
+            historial.setFont(new Font("Segoe UI", Font.BOLD, 15));
             proveedores.addActionListener(ev -> { if (permitir("PROVEEDOR_VER")) mostrarPanel(new PanelProveedores()); });
             historial.addActionListener(ev -> { if (permitir("COMPRA_VER")) mostrarPanel(new Paneles.PanelHistorialCompras()); });
             proveedores.setVisible(SesionUsuario.tienePermiso("PROVEEDOR_VER"));
@@ -911,6 +917,10 @@ public class PanelPrincipal extends javax.swing.JFrame {
                 )
         );
 
+        if (boton.getIcon() instanceof ImageIcon ico) boton.setIcon(new ImageIcon(ico.getImage().getScaledInstance(19,19,Image.SCALE_SMOOTH)));
+        boton.setIconTextGap(4);
+        boton.setMargin(new Insets(2,3,2,3));
+        boton.setToolTipText(texto);
         boton.setFocusable(
                 false
         );

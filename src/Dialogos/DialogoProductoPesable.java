@@ -8,6 +8,7 @@ import Diseños.EstiloBotones;
 
 public class DialogoProductoPesable extends JDialog {
 
+    private void suavizar(Container c){for(Component v:c.getComponents()){if(v instanceof JPanel p && !Boolean.TRUE.equals(p.getClientProperty("serena.headerBar")))p.setBackground(new Color(246,249,253));if(v instanceof JButton b && b.getText().startsWith("Buscar")){b.setPreferredSize(new Dimension(130,44));}if(v instanceof Container h)suavizar(h);}}
     private JTextField txtProducto;
     private JTextField txtPeso;
 
@@ -62,6 +63,9 @@ public class DialogoProductoPesable extends JDialog {
 
         setResizable(false);
         EstiloDialogosVentas.aplicar(this);
+        util.PremiumUI.campo(txtPeso); util.PremiumUI.campo(txtProducto);
+        txtPeso.setFont(new Font("Segoe UI",Font.BOLD,24));
+        suavizar(getContentPane());
     }
 
     private void inicializarComponentes() {

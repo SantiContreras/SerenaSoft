@@ -72,8 +72,8 @@ public class DialogoTipoEntrada extends JDialog {
 
         setSize(
                 new Dimension(
-                        850,
-                        470
+                        1120,
+                        490
                 )
         );
 
@@ -81,7 +81,7 @@ public class DialogoTipoEntrada extends JDialog {
          EstiloBotones.corregirBotones(
                 getContentPane()
     );
-        setResizable(false);
+        setResizable(true);
     }
 
     //==========================================================
@@ -169,7 +169,7 @@ public class DialogoTipoEntrada extends JDialog {
                 );
 
         header.setBackground(
-                Color.WHITE
+                new Color(15,35,67)
         );
 
         header.setBorder(
@@ -207,7 +207,7 @@ public class DialogoTipoEntrada extends JDialog {
         );
 
         lblTitulo.setForeground(
-                AZUL_OSCURO
+                Color.WHITE
         );
 
         JLabel lblSubtitulo
@@ -224,7 +224,7 @@ public class DialogoTipoEntrada extends JDialog {
         );
 
         lblSubtitulo.setForeground(
-                TEXTO_SECUNDARIO
+                new Color(210,228,249)
         );
 
         titulos.add(lblTitulo);
@@ -363,7 +363,7 @@ public class DialogoTipoEntrada extends JDialog {
         tarjeta.setBorder(
                 BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(
-                                BORDE
+                                color, 1, true
                         ),
                         new EmptyBorder(
                                 20,
@@ -395,17 +395,16 @@ public class DialogoTipoEntrada extends JDialog {
                 color
         );
 
-        tarjeta.add(
-                lblTitulo,
-                BorderLayout.NORTH
-        );
+        JPanel cabecera = new JPanel(new GridLayout(2,1,0,8));cabecera.setOpaque(false);
+        JLabel simbolo = new JLabel(util.PremiumUI.icon(boton==btnManual?"manual":boton==btnCodigoBarras?"scan":"pdf",color,52),SwingConstants.CENTER);
+        cabecera.add(simbolo);cabecera.add(lblTitulo);tarjeta.add(cabecera,BorderLayout.NORTH);
 
         //======================================================
         // DESCRIPCION
         //======================================================
         JLabel lblDescripcion
                 = new JLabel(
-                        "<html><div style='text-align:center;'>"
+                        "<html><div style='text-align:center;width:205px;'>"
                         + descripcion
                         + "</div></html>",
                         SwingConstants.CENTER
@@ -431,9 +430,9 @@ public class DialogoTipoEntrada extends JDialog {
         //======================================================
         // BOTON
         //======================================================
-        boton.setBackground(
-                color
-        );
+        boton.setBackground(color);
+        boton.setIcon(util.PremiumUI.icon(boton==btnManual?"manual":boton==btnCodigoBarras?"scan":"pdf",Color.WHITE,18));
+        boton.setIconTextGap(8);
 
         JPanel panelBoton
                 = new JPanel(

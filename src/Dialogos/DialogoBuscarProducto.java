@@ -865,6 +865,7 @@ private String formatearStock(
         boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         boton.setBorder(new EmptyBorder(8,12,8,12));
         boton.setOpaque(true);
+        util.PremiumUI.boton(boton,color);
         boton.setFocusPainted(
                 false
         );

@@ -38,10 +38,10 @@ public class PanelClientes extends JPanel {
         setLayout(new BorderLayout(0,10));setBackground(BG);setBorder(new EmptyBorder(10,12,10,12));
         add(header(),BorderLayout.NORTH);
         JPanel body=new JPanel(new BorderLayout(14,0));body.setOpaque(false);
-        JPanel side=new JPanel(new BorderLayout(0,9));side.setOpaque(false);side.setPreferredSize(new Dimension(286,100));
+        JPanel side=new JPanel(new BorderLayout(0,9));side.setOpaque(false);side.setPreferredSize(new Dimension(300,100));
         JPanel sideContent=new JPanel();sideContent.setOpaque(false);sideContent.setLayout(new BoxLayout(sideContent,BoxLayout.Y_AXIS));
         JPanel filterCard=filtros(),summaryCard=resumen();
-        filterCard.setMaximumSize(new Dimension(Integer.MAX_VALUE,365));
+        filterCard.setMaximumSize(new Dimension(Integer.MAX_VALUE,420));
         summaryCard.setMaximumSize(new Dimension(Integer.MAX_VALUE,216));
         sideContent.add(filterCard);sideContent.add(Box.createVerticalStrut(9));sideContent.add(summaryCard);
         JScrollPane sideScroll=new JScrollPane(sideContent,JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
@@ -82,7 +82,7 @@ public class PanelClientes extends JPanel {
         JPanel p=card(new GridBagLayout());
         p.setBorder(new CompoundBorder(new LineBorder(new Color(215,226,240)),new EmptyBorder(13,14,16,14)));
         GridBagConstraints g=new GridBagConstraints();
-        g.gridx=0;g.weightx=1;g.fill=GridBagConstraints.HORIZONTAL;
+        g.gridx=0;g.weightx=1;g.fill=GridBagConstraints.HORIZONTAL;g.anchor=GridBagConstraints.NORTHWEST;
         g.insets=new Insets(0,0,0,0);int y=0;
         JLabel t=section("FILTROS");
         t.setIcon(resourceIcon("/img/filtro_clientes.png",24,24,new GlyphIcon("search",NAVY,22)));
@@ -93,7 +93,7 @@ public class PanelClientes extends JPanel {
         g.gridy=y++;g.insets=new Insets(0,0,6,0);p.add(searchLabel,g);
         buscar.setFont(new Font("Segoe UI",Font.PLAIN,13));
         buscar.setToolTipText("Buscar por nombre, razón social, documento, teléfono o email");
-        buscar.setPreferredSize(new Dimension(242,42));
+        buscar.setPreferredSize(new Dimension(242,42));buscar.setMinimumSize(new Dimension(100,42));
         buscar.setBorder(new CompoundBorder(new LineBorder(new Color(193,210,232),1,true),new EmptyBorder(0,11,0,9)));
         buscar.setBackground(Color.WHITE);buscar.setForeground(INK);buscar.setCaretColor(BLUE);
         g.gridy=y++;g.insets=new Insets(0,0,13,0);p.add(buscar,g);
@@ -105,10 +105,10 @@ public class PanelClientes extends JPanel {
             JComboBox<?> cb=(JComboBox<?>)entry[1];
             cb.setFont(new Font("Segoe UI",Font.PLAIN,12));cb.setForeground(INK);
             cb.setBackground(Color.WHITE);cb.setOpaque(true);
-            cb.setPreferredSize(new Dimension(242,38));
+            cb.setPreferredSize(new Dimension(242,34));cb.setMinimumSize(new Dimension(100,34));
             cb.setBorder(new LineBorder(new Color(193,210,232),1,true));
             cb.setRenderer(new ModernComboRenderer());
-            g.gridy=y++;g.insets=new Insets(0,0,13,0);p.add(cb,g);
+            g.gridy=y++;g.insets=new Insets(0,0,8,0);p.add(cb,g);
         }
         JPanel buttons=new JPanel(new GridLayout(1,2,10,0));buttons.setOpaque(false);
         JButton aplicar=button("BUSCAR",new Color(0,105,225),"search");
@@ -116,7 +116,7 @@ public class PanelClientes extends JPanel {
         aplicar.setPreferredSize(new Dimension(112,42));limpiar.setPreferredSize(new Dimension(112,42));
         buttons.add(aplicar);buttons.add(limpiar);
         g.gridy=y++;g.insets=new Insets(0,0,0,0);p.add(buttons,g);
-        p.setMinimumSize(new Dimension(268,350));
+        p.setMinimumSize(new Dimension(268,380));
         aplicar.addActionListener(e->filtrar());
         limpiar.addActionListener(e->{buscar.setText("");estado.setSelectedIndex(0);tipo.setSelectedIndex(0);iva.setSelectedIndex(0);filtrar();});
         return p;
@@ -141,7 +141,7 @@ public class PanelClientes extends JPanel {
             if(getText().isEmpty()&&!isFocusOwner()){
                 Graphics2D d=(Graphics2D)g.create();
                 d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                d.setColor(new Color(133,148,169));d.setFont(getFont().deriveFont(11f));
+                d.setColor(new Color(133,148,169));d.setFont(getFont().deriveFont(12f));
                 FontMetrics fm=d.getFontMetrics();
                 d.drawString(placeholder,12,(getHeight()-fm.getHeight())/2+fm.getAscent());d.dispose();
             }
