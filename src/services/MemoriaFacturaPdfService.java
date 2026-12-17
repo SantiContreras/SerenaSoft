@@ -11,12 +11,14 @@ public class MemoriaFacturaPdfService {
  public static boolean razonCoincide(FacturaPdf f,Proveedor p){return f!=null&&p!=null&&!nombreNormalizado(f.proveedor).isEmpty()&&nombreNormalizado(f.proveedor).equals(nombreNormalizado(p.getRazonSocial()));}
  public static boolean mismoProveedor(FacturaPdf f,Proveedor p){return f!=null&&p!=null&&cuit(f.cuit).length()==11&&cuit(f.cuit).equals(cuit(p.getCuit()))&&p.isActivo();}
  private String unidad(Producto p){return p.getUnidadVenta()==null?"":p.getUnidadVenta().getCodigo();}
+ public static boolean clasificacionValida(Producto p){return p!=null&&p.getUnidadVenta()!=null&&(p.isPesable()=="KG".equalsIgnoreCase(p.getUnidadVenta().getCodigo()));}
  private boolean valida(Producto p,FacturaPdf.Linea l,BigDecimal factor,Connection cn)throws SQLException{
- return p!=null&&p.isActivo()&&p.isControlaStock()&&factor!=null&&factor.signum()>0&&p.getUnidadVenta()!=null&&(!"KG".equals(PresentacionPdf.normalizar(l.unidad))||("KG".equalsIgnoreCase(unidad(p))&&factor.compareTo(BigDecimal.ONE)==0))&&(p.getUnidadVenta().isPermiteDecimales()||l.cantidad.multiply(factor).stripTrailingZeros().scale()<=0)&&new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,cn);
+ return p!=null&&p.isActivo()&&p.isControlaStock()&&factor!=null&&factor.signum()>0&&p.getUnidadVenta()!=null&&clasificacionValida(p)&&(!"KG".equals(PresentacionPdf.normalizar(l.unidad))||("KG".equalsIgnoreCase(unidad(p))&&factor.compareTo(BigDecimal.ONE)==0))&&(p.getUnidadVenta().isPermiteDecimales()||l.cantidad.multiply(factor).stripTrailingZeros().scale()<=0)&&new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,cn);
  }
  public void configurar(FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{try(Connection c=conexion.getConexion()){c.setAutoCommit(false);try{configurar(c,l,p,factor);c.commit();}catch(SQLException|RuntimeException e){c.rollback();throw e;}}}
  void configurar(Connection c,FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{
  if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||factor==null||factor.signum()<=0)throw new IllegalArgumentException("Producto o factor inválido");
+ if(!clasificacionValida(p))throw new IllegalArgumentException("Ficha incompatible: "+p.getNombre()+". Revisá unidad de venta y clasificación pesable en Artículos antes de continuar.");
  factor=factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.multiply(factor).setScale(3,RoundingMode.UNNECESSARY);
  if(!p.getUnidadVenta().isPermiteDecimales()&&l.cantidad.multiply(factor).stripTrailingZeros().scale()>0)throw new IllegalArgumentException("Stock fraccionario incompatible");
  if("KG".equals(PresentacionPdf.normalizar(l.unidad))&&(!"KG".equalsIgnoreCase(unidad(p))||factor.compareTo(BigDecimal.ONE)!=0))throw new IllegalArgumentException("Factura por KG: factor debe ser 1 y stock KG");

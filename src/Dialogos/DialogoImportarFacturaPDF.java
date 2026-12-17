@@ -72,7 +72,7 @@ public class DialogoImportarFacturaPDF extends JDialog {
     var exactos=coincidenciasCache.getOrDefault(l,java.util.List.of()).stream().filter(x->x.motivo().startsWith("Código")).toList();
     if(exactos.size()!=1)continue;
     Producto p=porCodigo.get(exactos.get(0).codigo());
-    if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||!IdentidadPdfService.mismaDescripcion(l.descripcion,p.getNombre()))continue;
+    if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||!MemoriaFacturaPdfService.clasificacionValida(p)||!IdentidadPdfService.mismaDescripcion(l.descripcion,p.getNombre()))continue;
     var f=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(p.getUnidadVenta().getCodigo()));
     if(f==null||f.signum()<=0||PresentacionPdf.detectar(l.unidad,l.descripcion).revisar()||(!p.getUnidadVenta().isPermiteDecimales()&&l.cantidad.multiply(f).stripTrailingZeros().scale()>0))continue;
     l.producto=p;l.factor=f;l.revisarFactor=false;
@@ -84,7 +84,7 @@ public class DialogoImportarFacturaPDF extends JDialog {
    var candidatos=coincidenciasCache.getOrDefault(l,java.util.List.of());
    if(candidatos.size()!=1)continue;
    var candidato=candidatos.get(0); Producto p=porCodigo.get(candidato.codigo());
-   if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||!IdentidadPdfService.mismaDescripcion(l.descripcion,p.getNombre()))continue;
+   if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||!MemoriaFacturaPdfService.clasificacionValida(p)||!IdentidadPdfService.mismaDescripcion(l.descripcion,p.getNombre()))continue;
    var propuesta=PresentacionPdf.detectar(l.unidad,l.descripcion);
    var factor=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(p.getUnidadVenta().getCodigo()));
    if(factor==null||factor.signum()<=0||propuesta.revisar()||PresentacionPdf.pesoVariable(l.descripcion))continue;

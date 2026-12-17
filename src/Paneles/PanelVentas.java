@@ -226,7 +226,7 @@ public class PanelVentas extends javax.swing.JPanel {
             if (dialogo.isSeleccionado()) {
 
                 model.Producto producto = dialogo.getObjetoProductoSeleccionado();
-                if (producto != null) agregarAlCarrito(producto, java.math.BigDecimal.ONE);
+                if (producto != null) { if (producto.isPesable()) abrirDialogoPesable(producto); else agregarAlCarrito(producto, java.math.BigDecimal.ONE); }
             }
         });
 
@@ -254,6 +254,8 @@ public class PanelVentas extends javax.swing.JPanel {
                 if (producto == null) producto = new Dao.ProductoDao().buscarPorCodigo(dialogo.getCodigoProducto());
                 if (producto == null) {
                     javax.swing.JOptionPane.showMessageDialog(this,"El producto pesable no existe en la base de datos.");
+                } else if (!producto.isPesable()) {
+                    javax.swing.JOptionPane.showMessageDialog(this,"El producto no es pesable.");
                 } else {
                     agregarAlCarrito(producto, java.math.BigDecimal.valueOf(dialogo.getPeso()));
                 }
@@ -461,6 +463,7 @@ public class PanelVentas extends javax.swing.JPanel {
         d.seleccionarProducto(producto);
         d.setVisible(true);
         if (d.isConfirmado()) {
+            if (!java.util.Objects.equals(d.getCodigoProducto(), producto.getCodigoBarra()) && !java.util.Objects.equals(d.getCodigoProducto(), producto.getCodigo())) { javax.swing.JOptionPane.showMessageDialog(this,"El producto seleccionado cambio. Vuelva a buscarlo."); return; }
             agregarAlCarrito(producto, java.math.BigDecimal.valueOf(d.getPeso()));
         }
         txtCodigo.requestFocusInWindow();
@@ -497,6 +500,9 @@ public class PanelVentas extends javax.swing.JPanel {
         if(p==null || !p.isActivo() || p.getPrecioVenta()==null || p.getPrecioVenta().signum()<0
            || cantidad==null || cantidad.signum()<=0) {
             javax.swing.JOptionPane.showMessageDialog(this,"Producto, precio o cantidad inválidos.");return;
+        }
+        if (!services.MemoriaFacturaPdfService.clasificacionValida(p) || cantidad.stripTrailingZeros().scale() > (p.isPesable()?3:0)) {
+            javax.swing.JOptionPane.showMessageDialog(this,"Revise la unidad de venta, clasificacion pesable o cantidad del producto.");return;
         }
         LineaCarrito actual=carrito.get(p.getIdProducto());
         if(actual==null)carrito.put(p.getIdProducto(),new LineaCarrito(p,cantidad));

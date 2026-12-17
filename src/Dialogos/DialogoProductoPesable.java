@@ -357,6 +357,8 @@ public class DialogoProductoPesable extends JDialog {
             dialogo.setVisible(true);
 
             if (dialogo.isSeleccionado()) {
+                model.Producto elegido = dialogo.getObjetoProductoSeleccionado();
+                if (elegido == null || !elegido.isPesable() || !services.MemoriaFacturaPdfService.clasificacionValida(elegido)) { JOptionPane.showMessageDialog(this,"Seleccione un producto pesable configurado en KG."); return; }
 
                 codigoProducto =
                         dialogo.getCodigoSeleccionado();

@@ -16,6 +16,7 @@ public class AltaMasivaPdfService {
  for(Alta a:altas){var l=a.linea();if(!claves.add(l.codigo+"\u0000"+l.unidad+"\u0000"+l.descripcion))throw new IllegalArgumentException("La factura repite el código "+l.codigo+" en la misma presentación. Revisá las filas antes de registrar.");}
  for(Alta a:altas){try{var l=a.linea();if(l.producto!=null||l.codigo==null||l.codigo.isBlank()||a.nombre().isBlank()||a.factor().signum()<=0||a.factor().stripTrailingZeros().scale()>3||a.precio().signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0)throw new IllegalArgumentException("Datos inválidos: "+a.nombre());
  var similares=indice.buscar(l.codigo,l.descripcion,0); if(similares.isEmpty()) similares=indice.buscar(l.codigo,a.nombre(),0); if(!similares.isEmpty()&&(!autorizadas.contains(l)))throw new IllegalArgumentException("Revisión obligatoria: "+a.nombre()+" / "+similares.get(0).nombre());
+ if(!Set.of("UN","KG").contains(a.unidadStock()))throw new IllegalArgumentException("Unidad de stock inválida"); if("KG".equals(PresentacionPdf.normalizar(l.unidad))&&(!"KG".equals(a.unidadStock())||a.factor().compareTo(BigDecimal.ONE)!=0))throw new IllegalArgumentException("Compra por KG requiere stock KG y factor 1");
  int compra=unidad(c,l.unidad),venta=unidad(c,a.unidadStock());BigDecimal stock=l.cantidad.multiply(a.factor());if(stock.stripTrailingZeros().scale()>3||(!a.unidadStock().equals("KG")&&stock.stripTrailingZeros().scale()>0))throw new IllegalArgumentException("Cantidad incompatible: "+a.nombre());
  // El código del proveedor no es un código comercial global.
  String codigoInterno="TMP-"+UUID.randomUUID().toString();
@@ -46,7 +47,7 @@ public class AltaMasivaPdfService {
  static int unidad(Connection c,String codigo)throws SQLException{
  String u=PresentacionPdf.normalizar(codigo);
  Map<String,String> conocidas=PresentacionPdf.UNIDADES;
- if(conocidas.containsKey(u))try(PreparedStatement q=c.prepareStatement("INSERT INTO unidad_medida(codigo,nombre,permite_decimales,activo) VALUES(?,?,?,1) ON DUPLICATE KEY UPDATE id_unidad=id_unidad")){q.setString(1,u);q.setString(2,conocidas.get(u));q.setBoolean(3,u.equals("KG"));q.executeUpdate();}
+ if(conocidas.containsKey(u))try(PreparedStatement q=c.prepareStatement("INSERT INTO unidad_medida(codigo,nombre,permite_decimales,activo) VALUES(?,?,?,1) ON DUPLICATE KEY UPDATE permite_decimales=IF(codigo='KG',1,permite_decimales)")){q.setString(1,u);q.setString(2,conocidas.get(u));q.setBoolean(3,u.equals("KG"));q.executeUpdate();}
  try(PreparedStatement q=c.prepareStatement("SELECT id_unidad,activo FROM unidad_medida WHERE codigo=?")){q.setString(1,u);try(ResultSet r=q.executeQuery()){if(r.next()){if(!r.getBoolean("activo"))throw new IllegalArgumentException("Unidad desactivada: "+u);return r.getInt("id_unidad");}}}
  throw new IllegalArgumentException("Unidad desconocida: "+u+". Requiere configuración.");
  }
