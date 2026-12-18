@@ -30,12 +30,34 @@ public final class DialogoEntradaScanner extends DialogoEntradaManual {
     private boolean procesando = false;
 
     public DialogoEntradaScanner(Window parent) {
-        super(parent);
+        super(parent, true);
         setTitle("Serena Soft | Entrada de mercadería por escáner");
         configurarBarraScanner();
+        ajustarVentanaCompacta(parent);
         // El modo escáner comienza en recepción, ahora el primer paso.
         seleccionarPasoProductos();
         SwingUtilities.invokeLater(() -> campoCodigo.requestFocusInWindow());
+    }
+
+    private void ajustarVentanaCompacta(Window parent) {
+        java.awt.Rectangle area = new java.awt.Rectangle(getGraphicsConfiguration().getBounds());
+        java.awt.Insets insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(getGraphicsConfiguration());
+        area.x += insets.left;
+        area.y += insets.top;
+        area.width -= insets.left + insets.right;
+        area.height -= insets.top + insets.bottom;
+        int ancho = Math.min(1100, Math.max(1, area.width - 24));
+        int alto = Math.min(650, Math.max(1, area.height - 24));
+        setMinimumSize(new Dimension(Math.min(840, ancho), Math.min(510, alto)));
+        pack(); // Realizar la ventana para medir el área cliente y sus decoraciones.
+        setSize(ancho, alto);
+        validate();
+        // Los pasos ya disponen de scroll propio; su tamaño preferido no debe
+        // provocar que un adaptador global vuelva a agrandar toda la ventana.
+        getContentPane().setPreferredSize(getContentPane().getSize());
+        setLocationRelativeTo(parent);
+        setLocation(Math.max(area.x, Math.min(getX(), area.x + area.width - ancho)),
+                Math.max(area.y, Math.min(getY(), area.y + area.height - alto)));
     }
 
     private void seleccionarPasoProductos() {
@@ -57,54 +79,37 @@ public final class DialogoEntradaScanner extends DialogoEntradaManual {
         cambiarTituloCabecera(cabeceraExistente);
         if (cabeceraExistente != null) encabezado.add(cabeceraExistente, BorderLayout.NORTH);
 
-        JPanel barra = new JPanel(new BorderLayout(12, 7));
-        barra.setBackground(new Color(232, 245, 241));
+        JPanel barra = new JPanel(new BorderLayout(10, 3));
+        barra.setBackground(Color.WHITE);
         barra.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(99, 165, 141)),
-                BorderFactory.createEmptyBorder(12, 20, 12, 20)));
-        JLabel titulo = new JLabel("LECTURA DEL PRODUCTO   |   Escaneá el código y revisá la compra");
-        titulo.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        titulo.setForeground(new Color(25, 80, 68));
-        barra.add(titulo, BorderLayout.NORTH);
+                BorderFactory.createMatteBorder(0, 0, 1, 0, SC_LINE),
+                BorderFactory.createEmptyBorder(5, 16, 5, 16)));
+        JLabel titulo = new JLabel("Código de barras");
+        titulo.setFont(new Font("Segoe UI", Font.PLAIN, 15));
+        titulo.setForeground(SC_NAVY);
 
         JPanel fila = new JPanel(new BorderLayout(10, 0));
         fila.setOpaque(false);
-        campoCodigo.setFont(new Font("Segoe UI", Font.BOLD, 19));
-        campoCodigo.setPreferredSize(new Dimension(330, 43));
+        campoCodigo.setFont(new Font("Segoe UI", Font.PLAIN, 22));
+        campoCodigo.setPreferredSize(new Dimension(330, 39));
         campoCodigo.setBackground(Color.WHITE);
-        campoCodigo.setForeground(new Color(25, 80, 68));
+        campoCodigo.setForeground(SC_NAVY);
         campoCodigo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(24, 135, 102), 2),
+                BorderFactory.createLineBorder(SC_TEAL, 2),
                 BorderFactory.createEmptyBorder(5, 10, 5, 10)));
         campoCodigo.setToolTipText("Lector USB tipo teclado: configurar sufijo Enter");
         fila.add(campoCodigo, BorderLayout.CENTER);
-        JButton buscar = new JButton("BUSCAR ARTÍCULO") {
-            @Override protected void paintComponent(java.awt.Graphics g) {
-                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
-                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
-                        java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(isEnabled() ? new Color(12, 135, 104) : new Color(153, 166, 183));
-                g2.fillRoundRect(0, 0, getWidth()-1, getHeight()-1, 12, 12);
-                g2.setFont(getFont()); g2.setColor(Color.WHITE);
-                java.awt.FontMetrics fm = g2.getFontMetrics();
-                g2.drawString(getText(), (getWidth()-fm.stringWidth(getText()))/2,
-                        (getHeight()-fm.getHeight())/2+fm.getAscent());
-                g2.dispose();
-            }
-        };
-        buscar.setContentAreaFilled(false);
-        buscar.setBorderPainted(false);
-        buscar.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        buscar.setForeground(Color.WHITE);
-        buscar.setBackground(new Color(12, 135, 104));
-        buscar.setOpaque(true);
-        buscar.setFocusPainted(false);
-        buscar.setPreferredSize(new Dimension(175, 43));
+        fila.add(titulo, BorderLayout.WEST);
+        JButton buscar = new JButton("Buscar artículo");
+        estiloBotonScanner(buscar,"gris");
+        buscar.setPreferredSize(new Dimension(162,39));
         fila.add(buscar, BorderLayout.EAST);
         barra.add(fila, BorderLayout.CENTER);
 
-        estado.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        estado.setForeground(new Color(58, 74, 96));
+        estado.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        estado.setForeground(SC_MUTED);
+        estado.setToolTipText(estado.getText());
+        estado.addPropertyChangeListener("text", e -> estado.setToolTipText(estado.getText()));
         barra.add(estado, BorderLayout.SOUTH);
         encabezado.add(barra, BorderLayout.CENTER);
         raiz.add(encabezado, BorderLayout.NORTH);
@@ -119,7 +124,7 @@ public final class DialogoEntradaScanner extends DialogoEntradaManual {
         if (componente instanceof javax.swing.JLabel) {
             javax.swing.JLabel l = (javax.swing.JLabel) componente;
             if (l.getText() != null && l.getText().contains("ENTRADA MANUAL DE MERCADERÍA"))
-                l.setText("SERENA SOFT   |   ENTRADA DE MERCADERÍA POR ESCÁNER");
+                l.setText("Serena Soft  |  Entrada de mercadería por escáner");
         }
         if (componente instanceof java.awt.Container)
             for (java.awt.Component hijo : ((java.awt.Container) componente).getComponents())

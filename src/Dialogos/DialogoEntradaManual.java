@@ -147,6 +147,53 @@ public class DialogoEntradaManual extends JDialog {
         iconoBoton(btnConfirmar, "confirmar");
     }
 
+    protected static void estiloBotonScanner(JButton boton, String rol) {
+        boton.putClientProperty("SerenaScanner.rol", rol);
+        boolean principal = !"gris".equals(rol);
+        Color base = "verde".equals(rol) ? SC_TEAL : "azul".equals(rol) ? SC_NAVY : new Color(239, 242, 245);
+        boton.setUI(new javax.swing.plaf.basic.BasicButtonUI() {
+            @Override public void paint(Graphics g, JComponent c) {
+                Graphics2D p = (Graphics2D) g.create();
+                p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                Color fondo = !boton.isEnabled() ? new Color(229, 233, 237)
+                        : boton.getModel().isPressed() ? base.darker()
+                        : boton.getModel().isRollover() ? (principal ? base.brighter() : new Color(225, 230, 235)) : base;
+                p.setColor(fondo);
+                p.fillRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 8, 8);
+                if (!principal || !boton.isEnabled()) {
+                    p.setColor(SC_LINE);
+                    p.drawRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 8, 8);
+                }
+                if (boton.hasFocus()) {
+                    p.setColor(principal ? Color.WHITE : SC_NAVY);
+                    p.drawRoundRect(3, 3, Math.max(0,c.getWidth()-7), Math.max(0,c.getHeight()-7), 5, 5);
+                }
+                p.dispose();
+                super.paint(g,c);
+            }
+        });
+        boton.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        boton.setForeground(principal ? Color.WHITE : SC_NAVY);
+        boton.setBackground(base);
+        boton.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        boton.setContentAreaFilled(false);
+        boton.setBorderPainted(false);
+        boton.setOpaque(false);
+        boton.setFocusPainted(false);
+        boton.setRolloverEnabled(true);
+        boton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        // Los secundarios usan texto claro y su icono no debe quedar blanco.
+        boton.setIcon(null);
+    }
+
+    private void reaplicarBotonesScanner(java.awt.Container contenedor) {
+        for (Component c : contenedor.getComponents()) {
+            if (c instanceof JButton b && b.getClientProperty("SerenaScanner.rol") instanceof String rol)
+                estiloBotonScanner(b, rol);
+            if (c instanceof java.awt.Container hijo) reaplicarBotonesScanner(hijo);
+        }
+    }
+
     private void iconoBoton(JButton boton, String tipo) {
         boton.setIcon(crearIcono(tipo, Color.WHITE, 16));
         boton.setIconTextGap(9);
@@ -302,9 +349,30 @@ public class DialogoEntradaManual extends JDialog {
     //==========================================================
     // CONSTRUCTOR
     //==========================================================
-    public DialogoEntradaManual(Window parent) {
+    protected static final Color SC_NAVY = new Color(20, 46, 80);
+    protected static final Color SC_TEAL = new Color(8, 127, 105);
+    protected static final Color SC_BG = new Color(244, 246, 248);
+    protected static final Color SC_LINE = new Color(204, 211, 219);
+    protected static final Color SC_TEXT = new Color(42, 52, 66);
+    protected static final Color SC_MUTED = new Color(91, 103, 118);
 
+    // El mismo lenguaje visual para los dos modos; la búsqueda por lector
+    // y las decisiones de tamaño específicas se mantienen independientes.
+    private final boolean estiloSobrio;
+    private final boolean entradaPorScanner;
+
+    public DialogoEntradaManual(Window parent) {
+        this(parent, true, false);
+    }
+
+    protected DialogoEntradaManual(Window parent, boolean estiloSobrio) {
+        this(parent, estiloSobrio, true);
+    }
+
+    private DialogoEntradaManual(Window parent, boolean estiloSobrio, boolean entradaPorScanner) {
         super(parent);
+        this.estiloSobrio = estiloSobrio;
+        this.entradaPorScanner = entradaPorScanner;
 
         inicializarComponentes();
 
@@ -321,6 +389,23 @@ public class DialogoEntradaManual extends JDialog {
 
         // Íconos vectoriales: sin imágenes externas ni dependencias.
         configurarIconografia();
+        if (estiloSobrio) {
+            // EstiloBotones compartido se ejecuta primero; el tema es local a la recepción.
+            reaplicarBotonesScanner(getContentPane());
+            estiloBotonScanner(btnAgregarProducto, "verde");
+            estiloBotonScanner(btnConfirmar, "azul");
+            estiloBotonScanner(btnCancelar, "gris");
+            txtProveedor.setBackground(SC_BG);
+            // El corrector global pinta flechas como botones; restaurar contraste local.
+            for (Component hijo : cmbFormaCompra.getComponents()) {
+                if (hijo instanceof JButton flecha) {
+                    flecha.setForeground(SC_NAVY);
+                    flecha.setBackground(SC_BG);
+                    flecha.setFont(new Font("Segoe UI",Font.PLAIN,14));
+                    flecha.setBorder(new EmptyBorder(0,4,0,4));
+                }
+            }
+        }
 
         setModal(true);
 
@@ -342,6 +427,32 @@ public class DialogoEntradaManual extends JDialog {
         setLocationRelativeTo(parent);
 
         setResizable(true);
+        if (estiloSobrio && !entradaPorScanner) ajustarVentanaManual();
+    }
+
+    private void ajustarVentanaManual() {
+        java.awt.Rectangle area = new java.awt.Rectangle(getGraphicsConfiguration().getBounds());
+        java.awt.Insets insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(getGraphicsConfiguration());
+        area.x += insets.left;
+        area.y += insets.top;
+        area.width -= insets.left + insets.right;
+        area.height -= insets.top + insets.bottom;
+        int ancho = Math.min(1080, Math.max(1, area.width - 24));
+        int alto = Math.min(600, Math.max(1, area.height - 24));
+        setMinimumSize(new Dimension(Math.min(840, ancho), Math.min(490, alto)));
+        pack();
+        setSize(ancho, alto);
+        validate();
+        // La navegación ya contiene sus propios scrolls. Evitar que un
+        // adaptador global agrande la ventana por el preferido de otra etapa.
+        getContentPane().setPreferredSize(getContentPane().getSize());
+        setLocationRelativeTo(getOwner());
+        setLocation(Math.max(area.x, Math.min(getX(), area.x + area.width - ancho)),
+                Math.max(area.y, Math.min(getY(), area.y + area.height - alto)));
+    }
+
+    private Font fuenteTituloRecepcion(int tamano) {
+        return new Font("Segoe UI", entradaPorScanner ? Font.PLAIN : Font.BOLD, tamano);
     }
 
     //==========================================================
@@ -422,10 +533,11 @@ public class DialogoEntradaManual extends JDialog {
             @Override protected javax.swing.JButton createArrowButton() {
                 javax.swing.JButton flecha = new javax.swing.JButton("▼");
                 flecha.setFont(new Font("Segoe UI", Font.BOLD, 16));
-                flecha.setForeground(Color.WHITE);
-                flecha.setBackground(new Color(25, 115, 92));
+                flecha.setForeground(estiloSobrio ? SC_NAVY : Color.WHITE);
+                flecha.setBackground(estiloSobrio ? SC_BG : new Color(25, 115, 92));
                 flecha.setFocusPainted(false);
-                flecha.setBorder(BorderFactory.createEmptyBorder(2, 12, 2, 12));
+                flecha.setBorder(estiloSobrio ? new EmptyBorder(0,4,0,4) : BorderFactory.createEmptyBorder(2, 12, 2, 12));
+                if (estiloSobrio) flecha.setPreferredSize(new Dimension(28,34));
                 return flecha;
             }
         });
@@ -626,9 +738,12 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        tablaDetalle.setSelectionForeground(
-                Color.WHITE
-        );
+        tablaDetalle.setSelectionForeground(estiloSobrio ? SC_NAVY : Color.WHITE);
+        if (estiloSobrio) {
+            tablaDetalle.setSelectionBackground(new Color(221,231,239));
+            tablaDetalle.setGridColor(new Color(230,234,238));
+            tablaDetalle.setRowHeight(30);
+        }
 
         //==========================================================
         // HEADER
@@ -677,18 +792,14 @@ public class DialogoEntradaManual extends JDialog {
                                 column
                         );
 
-                label.setBackground(
-                        AZUL_OSCURO
-                );
+                label.setBackground(estiloSobrio ? SC_BG : AZUL_OSCURO);
 
-                label.setForeground(
-                        Color.WHITE
-                );
+                label.setForeground(estiloSobrio ? SC_NAVY : Color.WHITE);
 
                 label.setFont(
                         new Font(
                                 "Segoe UI",
-                                Font.BOLD,
+                                estiloSobrio ? Font.PLAIN : Font.BOLD,
                                 13
                         )
                 );
@@ -705,11 +816,7 @@ public class DialogoEntradaManual extends JDialog {
                                 0,
                                 0,
                                 1,
-                                new Color(
-                                        45,
-                                        85,
-                                        145
-                                )
+                                estiloSobrio ? SC_LINE : new Color(45,85,145)
                         )
                 );
 
@@ -769,16 +876,14 @@ public class DialogoEntradaManual extends JDialog {
                         new BorderLayout()
                 );
 
-        header.setBackground(
-                AZUL_OSCURO
-        );
+        header.setBackground(estiloSobrio ? SC_NAVY : AZUL_OSCURO);
 
         header.setBorder(
                 new EmptyBorder(
-                        12,
-                        22,
-                        12,
-                        22
+                        estiloSobrio ? 6 : 12,
+                        estiloSobrio ? 16 : 22,
+                        estiloSobrio ? 6 : 12,
+                        estiloSobrio ? 16 : 22
                 )
         );
 
@@ -796,13 +901,15 @@ public class DialogoEntradaManual extends JDialog {
 
         JLabel lblTitulo
                 = new JLabel(
-                        "SERENA SOFT   |   ENTRADA MANUAL DE MERCADERÍA"
+                        estiloSobrio && !entradaPorScanner
+                                ? "Serena Soft  |  Entrada manual de mercadería"
+                                : "SERENA SOFT   |   ENTRADA MANUAL DE MERCADERÍA"
                 );
 
         lblTitulo.setFont(
                 new Font(
                         "Segoe UI",
-                        Font.BOLD,
+                        estiloSobrio && entradaPorScanner ? Font.PLAIN : Font.BOLD,
                         20
                 )
         );
@@ -830,12 +937,9 @@ public class DialogoEntradaManual extends JDialog {
 
         titulos.add(lblTitulo);
 
-        titulos.add(
-                javax.swing.Box
-                        .createVerticalStrut(4)
-        );
+        if (!estiloSobrio) titulos.add(javax.swing.Box.createVerticalStrut(4));
 
-        titulos.add(lblSubtitulo);
+        if (!estiloSobrio) titulos.add(lblSubtitulo);
 
         header.add(
                 titulos,
@@ -851,42 +955,45 @@ public class DialogoEntradaManual extends JDialog {
         // No se modifican CompraService, cantidades, conciliación ni persistencia.
         javax.swing.JTabbedPane pasos = new javax.swing.JTabbedPane();
         pasos.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        pasos.setBackground(new Color(241, 245, 251));
+        pasos.setBackground(estiloSobrio ? SC_BG : new Color(241, 245, 251));
         pasos.setForeground(new Color(31, 45, 65));
         JPanel panelCompra = crearPanelDatosCompra();
         JPanel panelProducto = crearPanelProducto();
         JPanel panelTabla = crearPanelTabla();
         pasos.addTab("Productos", envolverPaso(panelProducto));
         pasos.addTab("Datos de compra", envolverPaso(panelCompra));
-        pasos.addTab("Revisión", envolverPaso(panelTabla));
+        pasos.addTab("Revisión", envolverPaso(panelTabla, estiloSobrio));
         // Navegación visual: tres tarjetas de igual ancho y colores diferenciados.
-        String[] nombres = {"RECIBIR PRODUCTOS", "DATOS DE COMPRA", "REVISAR COMPRA"};
+        String[] nombres = estiloSobrio ? new String[]{"Recibir productos", "Datos de compra", "Revisar compra"} : new String[]{"RECIBIR PRODUCTOS", "DATOS DE COMPRA", "REVISAR COMPRA"};
         String[] simbolos = {"\u25A3", "\u270E", "\u2713"};
         Color[] colores = {new Color(12, 137, 101), new Color(37, 99, 183), new Color(194, 116, 20)};
         JPanel[] tarjetas = new JPanel[3];
+        JLabel[] numeros = new JLabel[3];
+        JLabel[] textosPaso = new JLabel[3];
         for (int i = 0; i < 3; i++) {
             final int paso = i;
             JPanel tarjeta = new JPanel(new BorderLayout(12, 0));
-            tarjeta.setPreferredSize(new Dimension(330, 58));
+            tarjeta.setPreferredSize(new Dimension(estiloSobrio ? (entradaPorScanner ? 266 : 270) : 330, estiloSobrio ? 42 : 58));
             tarjeta.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(new Color(209, 218, 228), 1),
-                    BorderFactory.createEmptyBorder(7, 15, 7, 15)));
+                    BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 7, 15, estiloSobrio ? 3 : 7, 15)));
             JLabel numero = new JLabel("" + (i + 1), javax.swing.SwingConstants.CENTER);
             numero.setOpaque(true);
-            numero.setBackground(colores[i]);
+            numero.setBackground(estiloSobrio ? SC_MUTED : colores[i]);
             numero.setForeground(Color.WHITE);
-            numero.setFont(new Font("Segoe UI", Font.BOLD, 23));
-            numero.setPreferredSize(new Dimension(46, 43));
+            numero.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, estiloSobrio ? 17 : 23));
+            numero.setPreferredSize(new Dimension(estiloSobrio ? 35 : 46, estiloSobrio ? 30 : 43));
             JLabel nombre = new JLabel("<html><span style='font-size:10px;color:#65758B'>PASO " + (i+1)
                     + "</span><br><b>" + nombres[i] + "</b></html>");
-            nombre.setFont(new Font("Segoe UI", Font.BOLD, 14));
+            if (estiloSobrio) nombre.setText(nombres[i]);
+            nombre.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 14));
             nombre.setForeground(new Color(29, 42, 57));
             JLabel simbolo = new JLabel(simbolos[i]);
             simbolo.setFont(new Font("Segoe UI Symbol", Font.BOLD, 24));
             simbolo.setForeground(colores[i]);
             tarjeta.add(numero, BorderLayout.WEST);
             tarjeta.add(nombre, BorderLayout.CENTER);
-            tarjeta.add(simbolo, BorderLayout.EAST);
+            if (!estiloSobrio) tarjeta.add(simbolo, BorderLayout.EAST);
             tarjeta.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
             java.awt.event.MouseAdapter cambiar = new java.awt.event.MouseAdapter() {
                 @Override public void mouseClicked(java.awt.event.MouseEvent e) { pasos.setSelectedIndex(paso); }
@@ -896,21 +1003,33 @@ public class DialogoEntradaManual extends JDialog {
             nombre.addMouseListener(cambiar);
             simbolo.addMouseListener(cambiar);
             tarjetas[i] = tarjeta;
+            numeros[i] = numero; textosPaso[i] = nombre;
             pasos.setTabComponentAt(i, tarjeta);
         }
         Runnable actualizarTarjetas = () -> {
             for (int i = 0; i < tarjetas.length; i++) {
                 boolean activo = i == pasos.getSelectedIndex();
+                if (estiloSobrio) {
+                    tarjetas[i].setBackground(Color.WHITE);
+                    tarjetas[i].setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createMatteBorder(0,0,activo ? 3 : 1,0,activo ? SC_NAVY : SC_LINE),
+                            new EmptyBorder(3,12,3,12)));
+                    numeros[i].setBackground(activo ? SC_NAVY : new Color(229,233,237));
+                    numeros[i].setForeground(activo ? Color.WHITE : SC_MUTED);
+                    textosPaso[i].setForeground(activo ? SC_NAVY : SC_MUTED);
+                    textosPaso[i].setFont(new Font("Segoe UI", activo ? Font.BOLD : Font.PLAIN,14));
+                    continue;
+                }
                 tarjetas[i].setBackground(activo ? new Color(231, 246, 240) : Color.WHITE);
                 tarjetas[i].setBorder(BorderFactory.createCompoundBorder(
                         BorderFactory.createLineBorder(activo ? colores[i] : new Color(210, 219, 229), activo ? 2 : 1),
-                        BorderFactory.createEmptyBorder(6, 14, 6, 14)));
+                        BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 6, 14, estiloSobrio ? 3 : 6, 14)));
             }
         };
         pasos.addChangeListener(e -> actualizarTarjetas.run());
         pasos.setSelectedIndex(0);
         actualizarTarjetas.run();
-        pasos.setBorder(BorderFactory.createEmptyBorder(8, 14, 5, 14));
+        pasos.setBorder(BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 8, estiloSobrio ? 10 : 14, estiloSobrio ? 2 : 5, estiloSobrio ? 10 : 14));
         pasos.putClientProperty("SerenaSoft.pasosEntrada", Boolean.TRUE);
         add(pasos, BorderLayout.CENTER);
 
@@ -925,10 +1044,14 @@ public class DialogoEntradaManual extends JDialog {
 
     /** Ajusta cada etapa al espacio disponible sin cortar controles. */
     private JScrollPane envolverPaso(JPanel contenido) {
+        return envolverPaso(contenido, false);
+    }
+
+    private JScrollPane envolverPaso(JPanel contenido, boolean expandir) {
         JPanel marco = new JPanel(new BorderLayout());
-        marco.setBackground(new Color(244, 247, 246));
-        marco.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
-        marco.add(contenido, BorderLayout.NORTH);
+        marco.setBackground(estiloSobrio ? SC_BG : new Color(244, 247, 246));
+        marco.setBorder(BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 8, estiloSobrio ? 6 : 12, estiloSobrio ? 3 : 8, estiloSobrio ? 6 : 12));
+        marco.add(contenido, expandir ? BorderLayout.CENTER : BorderLayout.NORTH);
         JScrollPane scroll = new JScrollPane(marco,
                 JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
@@ -1043,10 +1166,63 @@ public class DialogoEntradaManual extends JDialog {
         filas.add(cmbDeposito, c);
         c.gridwidth = 1;
 
-        panel.add(filas, BorderLayout.CENTER);
-        panel.setPreferredSize(new Dimension(1010, 270));
-        panel.setMinimumSize(new Dimension(780, 270));
+        if (estiloSobrio) {
+            titulo.setText("Datos del comprobante");
+            titulo.setFont(entradaPorScanner ? new Font("Segoe UI",Font.PLAIN,19) : fuenteTituloRecepcion(18));
+            titulo.setForeground(SC_NAVY);
+            txtProveedor.setBackground(SC_BG);
+            panel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(SC_LINE), new EmptyBorder(14,18,14,18)));
+            JPanel datos = new JPanel(new GridBagLayout());
+            datos.setOpaque(false);
+            JPanel proveedor = new JPanel(new BorderLayout(8,0));
+            proveedor.setOpaque(false);
+            proveedor.add(txtProveedor, BorderLayout.CENTER);
+            proveedor.add(btnBuscarProveedor, BorderLayout.EAST);
+            btnBuscarProveedor.setText("Buscar proveedor");
+            btnBuscarProveedor.setPreferredSize(new Dimension(150,38));
+            if (entradaPorScanner) {
+                agregarCampoCompra(datos, "Proveedor", proveedor, 0,0,2,1);
+                agregarCampoCompra(datos, "Tipo de comprobante", cmbTipoFactura, 2,0,1,.55);
+                agregarCampoCompra(datos, "Número de comprobante", txtNumeroFactura, 0,1,1,.55);
+                agregarCampoCompra(datos, "Fecha (dd/mm/aaaa)", txtFecha, 1,1,1,.45);
+                agregarCampoCompra(datos, "Depósito destino", cmbDeposito, 2,1,1,.55);
+            } else {
+                // Primero quién entrega y dónde se recibe; luego el comprobante.
+                cmbDeposito.setPreferredSize(new Dimension(230,38));
+                cmbTipoFactura.setPreferredSize(new Dimension(190,38));
+                txtNumeroFactura.setPreferredSize(new Dimension(260,38));
+                agregarCampoCompra(datos, "Proveedor", proveedor, 0,0,2,1);
+                agregarCampoCompra(datos, "Depósito destino", cmbDeposito, 2,0,1,.60);
+                agregarCampoCompra(datos, "Tipo de comprobante", cmbTipoFactura, 0,1,1,.40);
+                agregarCampoCompra(datos, "Número de comprobante", txtNumeroFactura, 1,1,1,.55);
+                agregarCampoCompra(datos, "Fecha (dd/mm/aaaa)", txtFecha, 2,1,1,.60);
+            }
+            JPanel pie = new JPanel(new BorderLayout(12,0));
+            pie.setOpaque(false);
+            JLabel ayuda = new JLabel("Verificá los datos antes de pasar a Revisar compra.");
+            ayuda.setFont(new Font("Segoe UI",Font.PLAIN,13));
+            ayuda.setForeground(SC_MUTED);
+            pie.add(ayuda,BorderLayout.CENTER);
+            pie.add(btnDetalleFiscal,BorderLayout.EAST);
+            estiloBotonScanner(btnDetalleFiscal,"gris");
+            panel.add(datos,BorderLayout.CENTER);
+            panel.add(pie,BorderLayout.SOUTH);
+        } else {
+            panel.add(filas, BorderLayout.CENTER);
+            panel.setPreferredSize(new Dimension(1010, 270));
+            panel.setMinimumSize(new Dimension(780, 270));
+        }
         return panel;
+    }
+
+    private void agregarCampoCompra(JPanel panel, String titulo, JComponent control, int x, int y, int ancho, double peso) {
+        JPanel bloque = crearBloqueVerticalProducto(titulo,control);
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridx=x; c.gridy=y; c.gridwidth=ancho; c.weightx=peso;
+        c.fill=GridBagConstraints.HORIZONTAL; c.anchor=GridBagConstraints.NORTHWEST;
+        c.insets=new Insets(7,5,7,5);
+        panel.add(bloque,c);
     }
 
     private void cargarDepositosActivos() {
@@ -1314,6 +1490,7 @@ public class DialogoEntradaManual extends JDialog {
         pie.setBorder(new EmptyBorder(0, 22, 18, 22));
         JButton cancelar = crearBoton("CANCELAR", new Color(99, 112, 132), 135);
         JButton aplicar = crearBoton("APLICAR REVISIÓN", verde, 195);
+        if (estiloSobrio) estiloBotonScanner(aplicar,"azul");
         cancelar.addActionListener(e -> dialogo.dispose());
         aplicar.addActionListener(e -> {
             try {
@@ -1370,13 +1547,13 @@ public class DialogoEntradaManual extends JDialog {
         //======================================================
         // COLORES DEL BLOQUE
         //======================================================
-        Color fondoGeneral = new Color(250, 248, 243);
+        Color fondoGeneral = estiloSobrio ? Color.WHITE : new Color(250, 248, 243);
         Color fondoTarjeta = new Color(255, 255, 255);
-        Color fondoTitulo = new Color(255, 243, 215);
-        Color bordeSuave = new Color(220, 214, 201);
+        Color fondoTitulo = estiloSobrio ? Color.WHITE : new Color(255, 243, 215);
+        Color bordeSuave = estiloSobrio ? SC_LINE : new Color(220, 214, 201);
 
-        Color fondoResumen = new Color(237, 248, 242);
-        Color bordeResumen = new Color(198, 226, 208);
+        Color fondoResumen = estiloSobrio ? SC_BG : new Color(237, 248, 242);
+        Color bordeResumen = estiloSobrio ? SC_LINE : new Color(198, 226, 208);
 
         //======================================================
         // PANEL PRINCIPAL
@@ -1391,10 +1568,10 @@ public class DialogoEntradaManual extends JDialog {
                                 bordeSuave
                         ),
                         new EmptyBorder(
-                                16,
-                                18,
-                                16,
-                                18
+                                estiloSobrio ? 10 : 16,
+                                estiloSobrio ? 12 : 18,
+                                estiloSobrio ? 10 : 16,
+                                estiloSobrio ? 12 : 18
                         )
                 )
         );
@@ -1402,9 +1579,9 @@ public class DialogoEntradaManual extends JDialog {
         GridBagConstraints c = new GridBagConstraints();
 
         c.insets = new Insets(
+                estiloSobrio ? 4 : 5,
                 5,
-                5,
-                5,
+                estiloSobrio ? 4 : 5,
                 5
         );
 
@@ -1435,7 +1612,7 @@ public class DialogoEntradaManual extends JDialog {
         );
 
         JLabel lblProducto = new JLabel(
-                "ARTÍCULO"
+                estiloSobrio ? "Artículo seleccionado" : "ARTÍCULO"
         );
 
         lblProducto.setFont(
@@ -1466,7 +1643,7 @@ public class DialogoEntradaManual extends JDialog {
                 TEXTO_SECUNDARIO
         );
 
-        iconoLabel(lblProducto, "buscar", new Color(26, 91, 80));
+        if (estiloSobrio) { lblProducto.setFont(entradaPorScanner ? new Font("Segoe UI",Font.PLAIN,19) : fuenteTituloRecepcion(18)); lblProducto.setForeground(SC_NAVY); } else iconoLabel(lblProducto, "buscar", new Color(26, 91, 80));
         panelTextoBuscar.add(
                 lblProducto
         );
@@ -1475,9 +1652,14 @@ public class DialogoEntradaManual extends JDialog {
                 Box.createVerticalStrut(2)
         );
 
-        panelTextoBuscar.add(
-                lblBuscarAyuda
-        );
+        if (!estiloSobrio || !entradaPorScanner) {
+            if (estiloSobrio) {
+                lblBuscarAyuda.setText("Buscá un artículo por código, nombre o categoría");
+                lblBuscarAyuda.setFont(new Font("Segoe UI",Font.PLAIN,12));
+                lblBuscarAyuda.setForeground(SC_MUTED);
+            }
+            panelTextoBuscar.add(lblBuscarAyuda);
+        }
 
         btnBuscarProducto.setText(
                 "Buscar producto"
@@ -1486,7 +1668,7 @@ public class DialogoEntradaManual extends JDialog {
         btnBuscarProducto.setPreferredSize(
                 new Dimension(
                         155,
-                        40
+                        estiloSobrio ? 32 : 40
                 )
         );
 
@@ -1495,8 +1677,8 @@ public class DialogoEntradaManual extends JDialog {
                 BorderLayout.CENTER
         );
 
-        JButton btnNuevoArticuloRapido = crearBoton("+ NUEVO ARTÍCULO", new Color(0,151,92), 165);
-        btnNuevoArticuloRapido.setPreferredSize(new Dimension(165,40));
+        JButton btnNuevoArticuloRapido = crearBoton(estiloSobrio ? "+ Nuevo artículo" : "+ NUEVO ARTÍCULO", new Color(0,151,92), 165);
+        btnNuevoArticuloRapido.setPreferredSize(new Dimension(165,estiloSobrio ? 34 : 40));
         btnNuevoArticuloRapido.setToolTipText("Crear artículo sin salir de la entrada de mercadería");
         btnNuevoArticuloRapido.addActionListener(e -> {
             DialogoNuevoArticulo alta = new DialogoNuevoArticulo(this);
@@ -1554,9 +1736,9 @@ public class DialogoEntradaManual extends JDialog {
                                 bordeSuave
                         ),
                         new EmptyBorder(
-                                11,
+                                estiloSobrio ? 3 : 11,
                                 14,
-                                11,
+                                estiloSobrio ? 3 : 11,
                                 14
                         )
                 )
@@ -1568,11 +1750,11 @@ public class DialogoEntradaManual extends JDialog {
         JPanel panelDatosProducto = new JPanel();
 
         panelDatosProducto.setOpaque(true);
-        panelDatosProducto.setPreferredSize(new Dimension(430, 68));
-        panelDatosProducto.setBackground(new Color(225, 246, 233));
+        panelDatosProducto.setPreferredSize(new Dimension(430, estiloSobrio ? 48 : 68));
+        panelDatosProducto.setBackground(estiloSobrio ? Color.WHITE : new Color(225, 246, 233));
         panelDatosProducto.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(128, 190, 151)),
-                BorderFactory.createEmptyBorder(8, 14, 8, 14)));
+                BorderFactory.createLineBorder(estiloSobrio ? Color.WHITE : new Color(128, 190, 151)),
+                BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 8, 14, estiloSobrio ? 3 : 8, 14)));
 
         panelDatosProducto.setLayout(
                 new BoxLayout(
@@ -1581,9 +1763,14 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        lblProductoSeleccionado.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        lblProductoSeleccionado.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, estiloSobrio ? 18 : 22));
+        if (estiloSobrio) {
+            lblProductoSeleccionado.setToolTipText(lblProductoSeleccionado.getText());
+            lblProductoSeleccionado.addPropertyChangeListener("text",
+                    e -> lblProductoSeleccionado.setToolTipText(lblProductoSeleccionado.getText()));
+        }
 
-        lblProductoSeleccionado.setForeground(new Color(27, 55, 43));
+        lblProductoSeleccionado.setForeground(estiloSobrio ? SC_NAVY : new Color(27, 55, 43));
 
         lblCodigoProducto.setFont(
                 new Font(
@@ -1621,11 +1808,11 @@ public class DialogoEntradaManual extends JDialog {
         );
 
         panelStock.setOpaque(true);
-        panelStock.setBackground(new Color(255, 245, 220));
-        panelStock.setBorder(BorderFactory.createEmptyBorder(8, 15, 8, 15));
+        panelStock.setBackground(estiloSobrio ? SC_BG : new Color(255, 245, 220));
+        panelStock.setBorder(BorderFactory.createEmptyBorder(estiloSobrio ? 3 : 8, 15, estiloSobrio ? 3 : 8, 15));
 
         JLabel lblStockTitulo = new JLabel(
-                "STOCK DISPONIBLE"
+                estiloSobrio ? "Stock disponible:" : "STOCK DISPONIBLE"
         );
 
         lblStockTitulo.setFont(
@@ -1652,7 +1839,7 @@ public class DialogoEntradaManual extends JDialog {
                 VERDE
         );
 
-        iconoLabel(lblStockTitulo, "producto", new Color(184, 107, 22));
+        if (estiloSobrio) { lblStockTitulo.setFont(new Font("Segoe UI",Font.PLAIN,13)); lblStockTitulo.setForeground(SC_MUTED); lblStockActual.setForeground(SC_NAVY); lblStockActual.setFont(new Font("Segoe UI",Font.BOLD,17)); } else iconoLabel(lblStockTitulo, "producto", new Color(184, 107, 22));
         panelStock.add(
                 lblStockTitulo
         );
@@ -1663,7 +1850,7 @@ public class DialogoEntradaManual extends JDialog {
 
         panelProductoSeleccionado.add(
                 panelDatosProducto,
-                BorderLayout.WEST
+                estiloSobrio ? BorderLayout.CENTER : BorderLayout.WEST
         );
 
         panelProductoSeleccionado.add(
@@ -1689,7 +1876,7 @@ public class DialogoEntradaManual extends JDialog {
                 new FlowLayout(
                         FlowLayout.LEFT,
                         10,
-                        7
+                        estiloSobrio ? 2 : 7
                 )
         );
 
@@ -1698,7 +1885,7 @@ public class DialogoEntradaManual extends JDialog {
         );
 
         JLabel lblTituloCompra = new JLabel(
-                "¿CÓMO LLEGÓ LA MERCADERÍA?  Elegí presentación, cantidad y costo"
+                estiloSobrio ? "Recepción de mercadería" : "¿CÓMO LLEGÓ LA MERCADERÍA?  Elegí presentación, cantidad y costo"
         );
 
         lblTituloCompra.setFont(
@@ -1713,7 +1900,7 @@ public class DialogoEntradaManual extends JDialog {
                 new Color(119, 73, 10)
         );
 
-        iconoLabel(lblTituloCompra, "documento", new Color(165, 96, 8));
+        if (estiloSobrio) { lblTituloCompra.setFont(fuenteTituloRecepcion(18)); lblTituloCompra.setForeground(SC_NAVY); } else iconoLabel(lblTituloCompra, "documento", new Color(165, 96, 8));
         panelTituloCompra.add(
                 lblTituloCompra
         );
@@ -1735,31 +1922,26 @@ public class DialogoEntradaManual extends JDialog {
         // PRESENTACION | CANTIDAD | CONTENIDO | COSTO
         //======================================================
         JPanel panelCampos = new JPanel(
-                new GridLayout(
-                        2,
-                        2,
-                        14,
-                        10
-                )
+                estiloSobrio ? new GridBagLayout() : new GridLayout(2, 2, 14, 10)
         );
 
         panelCampos.setOpaque(true);
-        panelCampos.setBackground(new Color(230, 243, 251));
+        panelCampos.setBackground(estiloSobrio ? Color.WHITE : new Color(230, 243, 251));
         panelCampos.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(96, 164, 199), 2),
-                new EmptyBorder(14, 14, 14, 14)));
+                BorderFactory.createLineBorder(estiloSobrio ? Color.WHITE : new Color(96, 164, 199), estiloSobrio ? 1 : 2),
+                new EmptyBorder(estiloSobrio ? 6 : 14, estiloSobrio ? 10 : 14, estiloSobrio ? 6 : 14, estiloSobrio ? 10 : 14)));
 
         //======================================================
         // PRESENTACION
         //======================================================
         JPanel bloquePresentacion
                 = crearBloqueVerticalProducto(
-                        "1  |  ¿LLEGÓ POR UNIDAD, CAJA, PACK, BULTO O KILO?",
+                        estiloSobrio ? "Presentación" : "1  |  ¿LLEGÓ POR UNIDAD, CAJA, PACK, BULTO O KILO?",
                         crearSelectorPresentaciones()
                 );
 
-        cmbFormaCompra.setPreferredSize(new Dimension(235, 46));
-        cmbFormaCompra.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        cmbFormaCompra.setPreferredSize(new Dimension(estiloSobrio ? 145 : 235, estiloSobrio ? 34 : 46));
+        cmbFormaCompra.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 14));
         cmbFormaCompra.setBackground(Color.WHITE);
 
         //======================================================
@@ -1774,7 +1956,7 @@ public class DialogoEntradaManual extends JDialog {
 
         contenidoCantidad.setOpaque(false);
 
-        spnCantidad.setPreferredSize(new Dimension(155, 46));
+        spnCantidad.setPreferredSize(new Dimension(estiloSobrio ? 105 : 155, estiloSobrio ? 34 : 46));
         spnCantidad.setFont(new Font("Segoe UI", Font.BOLD, 18));
         spnCantidad.setBackground(Color.WHITE);
         ((JSpinner.DefaultEditor) spnCantidad.getEditor()).getTextField().setBackground(Color.WHITE);
@@ -1804,7 +1986,7 @@ public class DialogoEntradaManual extends JDialog {
 
         JPanel bloqueCantidad
                 = crearBloqueVerticalProducto(
-                        "2  |  CANTIDAD RECIBIDA (ESCRIBÍ EL NÚMERO)",
+                        estiloSobrio ? "Cantidad recibida" : "2  |  CANTIDAD RECIBIDA (ESCRIBÍ EL NÚMERO)",
                         contenidoCantidad
                 );
 
@@ -1822,7 +2004,8 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        lblFactorCompraTitulo.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblFactorCompraTitulo.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 13));
+        if (estiloSobrio) limitarEtiquetaCompacta(lblFactorCompraTitulo, 145);
 
         lblFactorCompraTitulo.setForeground(
                 new Color(
@@ -1846,7 +2029,7 @@ public class DialogoEntradaManual extends JDialog {
         spnFactorCompra.setPreferredSize(
                 new Dimension(
                         105,
-                        37
+                        estiloSobrio ? 34 : 37
                 )
         );
 
@@ -1859,7 +2042,7 @@ public class DialogoEntradaManual extends JDialog {
         );
 
         bloqueFactor.add(
-                Box.createVerticalStrut(5)
+                Box.createVerticalStrut(estiloSobrio ? 4 : 5)
         );
 
         bloqueFactor.add(
@@ -1894,13 +2077,13 @@ public class DialogoEntradaManual extends JDialog {
                 VERDE
         );
 
-        txtCosto.setPreferredSize(new Dimension(170, 46));
-        txtCosto.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        txtCosto.setPreferredSize(new Dimension(estiloSobrio ? 135 : 170, estiloSobrio ? 34 : 46));
+        txtCosto.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 17));
         txtCosto.setBackground(Color.WHITE);
         txtCosto.setForeground(new Color(14, 50, 104));
         txtCosto.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(93, 128, 184), 2),
-                new EmptyBorder(5, 9, 5, 9)));
+                BorderFactory.createLineBorder(estiloSobrio ? SC_LINE : new Color(93,128,184), estiloSobrio ? 1 : 2),
+                new EmptyBorder(estiloSobrio ? 4 : 5, 9, estiloSobrio ? 4 : 5, 9)));
 
         contenidoCosto.add(
                 simboloPeso,
@@ -1923,7 +2106,8 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        lblCostoUnidad.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblCostoUnidad.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 13));
+        if (estiloSobrio) limitarEtiquetaCompacta(lblCostoUnidad, 145);
 
         lblCostoUnidad.setForeground(
                 new Color(
@@ -1946,7 +2130,7 @@ public class DialogoEntradaManual extends JDialog {
         );
 
         bloqueCosto.add(
-                Box.createVerticalStrut(5)
+                Box.createVerticalStrut(estiloSobrio ? 4 : 5)
         );
 
         bloqueCosto.add(
@@ -1956,21 +2140,27 @@ public class DialogoEntradaManual extends JDialog {
         //======================================================
         // AGREGAMOS LAS 4 COLUMNAS
         //======================================================
-        panelCampos.add(
-                bloquePresentacion
-        );
-
-        panelCampos.add(
-                bloqueCantidad
-        );
-
-        panelCampos.add(
-                bloqueFactor
-        );
-
-        panelCampos.add(
-                bloqueCosto
-        );
+        if (estiloSobrio) {
+            GridBagConstraints campo = new GridBagConstraints();
+            campo.gridy = 0;
+            campo.anchor = GridBagConstraints.NORTHWEST;
+            campo.fill = GridBagConstraints.HORIZONTAL;
+            campo.insets = new Insets(0, 5, 0, 5);
+            bloqueFactor.setPreferredSize(new Dimension(145, bloqueCosto.getPreferredSize().height));
+            JPanel[] bloques = {bloquePresentacion, bloqueCantidad, bloqueFactor, bloqueCosto};
+            double[] pesos = {0.40, 0.20, 0.18, 0.22};
+            // Siempre conservar el factor de conversión y el costo por presentación.
+            for (int i = 0; i < bloques.length; i++) {
+                campo.gridx = i;
+                campo.weightx = pesos[i];
+                panelCampos.add(bloques[i], campo);
+            }
+        } else {
+            panelCampos.add(bloquePresentacion);
+            panelCampos.add(bloqueCantidad);
+            panelCampos.add(bloqueFactor);
+            panelCampos.add(bloqueCosto);
+        }
 
         c.gridx = 0;
         c.gridy = 4;
@@ -1979,9 +2169,9 @@ public class DialogoEntradaManual extends JDialog {
         c.fill = GridBagConstraints.HORIZONTAL;
 
         c.insets = new Insets(
-                12,
+                estiloSobrio ? 2 : 12,
                 5,
-                7,
+                estiloSobrio ? 2 : 7,
                 5
         );
 
@@ -1990,31 +2180,40 @@ public class DialogoEntradaManual extends JDialog {
         // PRECIOS: fila compacta, sin ampliar la ventana ni tapar la tabla.
         JPanel panelPrecios = new JPanel(new java.awt.GridLayout(1, 3, 14, 0));
         panelPrecios.setOpaque(true);
-        panelPrecios.setBackground(new Color(235, 249, 238));
+        panelPrecios.setBackground(estiloSobrio ? Color.WHITE : new Color(235, 249, 238));
         panelPrecios.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(132, 190, 147)),
-                new EmptyBorder(10, 12, 10, 12)));
-        txtPrecioVenta.setPreferredSize(new Dimension(160, 43));
-        txtPrecioVenta.setFont(new Font("Segoe UI", Font.BOLD, 16));
+                BorderFactory.createLineBorder(estiloSobrio ? Color.WHITE : new Color(132,190,147)),
+                new EmptyBorder(estiloSobrio ? 4 : 10, 12, estiloSobrio ? 4 : 10, 12)));
+        txtPrecioVenta.setPreferredSize(new Dimension(160, estiloSobrio ? 34 : 43));
+        txtPrecioVenta.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 16));
         txtPrecioVenta.setBackground(Color.WHITE);
         txtPrecioVenta.setForeground(new Color(14, 50, 104));
         txtPrecioVenta.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(93, 128, 184), 2),
+                BorderFactory.createLineBorder(estiloSobrio ? SC_LINE : new Color(93,128,184), estiloSobrio ? 1 : 2),
                 new EmptyBorder(4, 8, 4, 8)));
-        lblCostoStock.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lblMargenVenta.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        lblCostoStock.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, estiloSobrio ? 16 : 13));
+        lblMargenVenta.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, estiloSobrio ? 16 : 13));
+        if (estiloSobrio) {
+            for (JLabel valor : new JLabel[]{lblCostoStock,lblMargenVenta}) {
+                valor.setOpaque(true);
+                valor.setBackground(SC_BG);
+                valor.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(SC_LINE),new EmptyBorder(5,8,5,8)));
+                valor.setPreferredSize(new Dimension(140,34));
+                valor.setMaximumSize(new Dimension(Integer.MAX_VALUE,34));
+            }
+        }
         panelPrecios.add(crearBloqueVerticalProducto(
-                "PRECIO DE VENTA  |  por unidad ($)", txtPrecioVenta));
+                estiloSobrio ? "Precio de venta por unidad ($)" : "PRECIO DE VENTA  |  por unidad ($)", txtPrecioVenta));
         panelPrecios.add(crearBloqueVerticalProducto(
-                "COSTO UNITARIO CALCULADO", lblCostoStock));
+                estiloSobrio ? "Costo unitario calculado" : "COSTO UNITARIO CALCULADO", lblCostoStock));
         panelPrecios.add(crearBloqueVerticalProducto(
-                "MARGEN ESTIMADO", lblMargenVenta));
+                estiloSobrio ? "Margen sobre venta" : "MARGEN ESTIMADO", lblMargenVenta));
         c.gridx = 0;
         c.gridy = 5;
         c.gridwidth = 4;
         c.weightx = 1;
         c.fill = GridBagConstraints.HORIZONTAL;
-        c.insets = new Insets(3, 5, 5, 5);
+        c.insets = new Insets(estiloSobrio ? 2 : 3, 5, estiloSobrio ? 4 : 5, 5);
         panel.add(panelPrecios, c);
 
         //======================================================
@@ -2048,9 +2247,9 @@ public class DialogoEntradaManual extends JDialog {
                                 bordeResumen
                         ),
                         new EmptyBorder(
-                                9,
+                                estiloSobrio ? 3 : 9,
                                 14,
-                                9,
+                                estiloSobrio ? 3 : 9,
                                 14
                         )
                 )
@@ -2072,7 +2271,7 @@ public class DialogoEntradaManual extends JDialog {
         // INGRESO STOCK
         //======================================================
         JLabel lblTituloIngreso = new JLabel(
-                "INGRESAN AL STOCK"
+                estiloSobrio ? "Ingresan al stock:" : "INGRESAN AL STOCK"
         );
 
         lblTituloIngreso.setFont(
@@ -2094,7 +2293,7 @@ public class DialogoEntradaManual extends JDialog {
         r.gridx = 0;
         r.gridy = 0;
 
-        iconoLabel(lblTituloIngreso, "stock", VERDE);
+        if (estiloSobrio) { lblTituloIngreso.setForeground(SC_MUTED); lblTituloIngreso.setFont(new Font("Segoe UI",Font.PLAIN,13)); } else iconoLabel(lblTituloIngreso, "stock", VERDE);
         panelResumen.add(
                 lblTituloIngreso,
                 r
@@ -2108,9 +2307,7 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        lblIngresoStock.setForeground(
-                VERDE
-        );
+        lblIngresoStock.setForeground(estiloSobrio ? SC_NAVY : VERDE);
 
         r.gridx = 1;
         r.weightx = 1;
@@ -2124,7 +2321,7 @@ public class DialogoEntradaManual extends JDialog {
         // SUBTOTAL
         //======================================================
         JLabel lblSubtotalTitulo = new JLabel(
-                "SUBTOTAL"
+                estiloSobrio ? "Subtotal:" : "SUBTOTAL"
         );
 
         lblSubtotalTitulo.setFont(
@@ -2146,7 +2343,7 @@ public class DialogoEntradaManual extends JDialog {
         r.gridx = 2;
         r.weightx = 0;
 
-        iconoLabel(lblSubtotalTitulo, "dinero", VERDE);
+        if (estiloSobrio) { lblSubtotalTitulo.setForeground(SC_MUTED); lblSubtotalTitulo.setFont(new Font("Segoe UI",Font.PLAIN,13)); } else iconoLabel(lblSubtotalTitulo, "dinero", VERDE);
         panelResumen.add(
                 lblSubtotalTitulo,
                 r
@@ -2160,9 +2357,7 @@ public class DialogoEntradaManual extends JDialog {
                 )
         );
 
-        lblSubtotalItem.setForeground(
-                VERDE
-        );
+        lblSubtotalItem.setForeground(estiloSobrio ? SC_NAVY : VERDE);
 
         r.gridx = 3;
 
@@ -2175,13 +2370,13 @@ public class DialogoEntradaManual extends JDialog {
         // BOTON AGREGAR
         //======================================================
         btnAgregarProducto.setText(
-                "Agregar Producto"
+                estiloSobrio ? "+ Agregar producto" : "Agregar Producto"
         );
 
         btnAgregarProducto.setPreferredSize(
                 new Dimension(
                         175,
-                        52
+                        estiloSobrio ? 38 : 52
                 )
         );
 
@@ -2202,7 +2397,7 @@ public class DialogoEntradaManual extends JDialog {
         c.fill = GridBagConstraints.HORIZONTAL;
 
         c.insets = new Insets(
-                7,
+                estiloSobrio ? 2 : 7,
                 5,
                 2,
                 5
@@ -2246,9 +2441,9 @@ public class DialogoEntradaManual extends JDialog {
                 titulo
         );
 
-        label.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        label.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 14));
 
-        label.setForeground(new Color(35, 48, 60));
+        label.setForeground(estiloSobrio ? SC_TEXT : new Color(35,48,60));
 
         label.setAlignmentX(
                 Component.LEFT_ALIGNMENT
@@ -2261,7 +2456,7 @@ public class DialogoEntradaManual extends JDialog {
         panel.add(label);
 
         panel.add(
-                Box.createVerticalStrut(5)
+                Box.createVerticalStrut(estiloSobrio ? 4 : 5)
         );
 
         panel.add(componente);
@@ -2272,6 +2467,12 @@ public class DialogoEntradaManual extends JDialog {
     //==========================================================
     // TABLA DETALLE
     //==========================================================
+    private void limitarEtiquetaCompacta(JLabel etiqueta, int ancho) {
+        etiqueta.setPreferredSize(new Dimension(ancho, etiqueta.getFontMetrics(etiqueta.getFont()).getHeight()));
+        etiqueta.setToolTipText(etiqueta.getText());
+        etiqueta.addPropertyChangeListener("text", e -> etiqueta.setToolTipText(etiqueta.getText()));
+    }
+
     private JPanel crearPanelTabla() {
 
         JPanel panel
@@ -2308,12 +2509,13 @@ public class DialogoEntradaManual extends JDialog {
                         tablaDetalle
                 );
 
-        scroll.setPreferredSize(
-                new Dimension(
-                        900,
-                        170
-                )
-        );
+        scroll.setPreferredSize(new Dimension(900, estiloSobrio ? (entradaPorScanner ? 150 : 185) : 170));
+        if (estiloSobrio) {
+            panel.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(SC_LINE),new EmptyBorder(10,12,10,12)));
+            scroll.setBorder(BorderFactory.createLineBorder(SC_LINE));
+            scroll.setColumnHeaderView(tablaDetalle.getTableHeader());
+            scroll.getViewport().setBackground(Color.WHITE);
+        }
 
         panel.add(
                 scroll,
@@ -2322,7 +2524,17 @@ public class DialogoEntradaManual extends JDialog {
 
         // Conciliación visible sólo al revisar: evita exigir el total
         // cuando todavía faltan artículos por recibir.
-        panel.add(crearPanelConciliacionFinal(), BorderLayout.NORTH);
+        JPanel conciliacion = crearPanelConciliacionFinal();
+        if (estiloSobrio) {
+            JPanel parteSuperior = new JPanel(new BorderLayout(0,8));
+            parteSuperior.setOpaque(false);
+            JLabel titulo = new JLabel("Revisar compra");
+            titulo.setFont(entradaPorScanner ? new Font("Segoe UI",Font.PLAIN,19) : fuenteTituloRecepcion(18));
+            titulo.setForeground(SC_NAVY);
+            parteSuperior.add(titulo,BorderLayout.NORTH);
+            parteSuperior.add(conciliacion,BorderLayout.CENTER);
+            panel.add(parteSuperior,BorderLayout.NORTH);
+        } else panel.add(conciliacion, BorderLayout.NORTH);
 
         JPanel acciones
                 = new JPanel(
@@ -2335,6 +2547,11 @@ public class DialogoEntradaManual extends JDialog {
 
         acciones.setOpaque(false);
 
+        if (estiloSobrio && !entradaPorScanner) {
+            btnEliminarItem.setText("Quitar producto");
+            btnLimpiar.setText("Limpiar detalle");
+            btnLimpiar.setPreferredSize(new Dimension(140,38));
+        }
         acciones.add(
                 btnEliminarItem
         );
@@ -2354,7 +2571,7 @@ public class DialogoEntradaManual extends JDialog {
     /** Total declarado por el proveedor, ingresado al finalizar la recepción. */
     private JPanel crearPanelConciliacionFinal() {
         JPanel panel = new JPanel(new java.awt.GridBagLayout());
-        panel.setBackground(new Color(244, 248, 253));
+        panel.setBackground(estiloSobrio ? SC_BG : new Color(244, 248, 253));
         panel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDE), new EmptyBorder(12, 14, 12, 14)));
         java.awt.GridBagConstraints c = new java.awt.GridBagConstraints();
@@ -2362,10 +2579,11 @@ public class DialogoEntradaManual extends JDialog {
         c.anchor = GridBagConstraints.WEST;
         c.gridy = 0;
         c.gridx = 0;
-        JLabel titulo = crearLabel("TOTAL FINAL DE LA FACTURA ($)");
+        JLabel titulo = crearLabel(estiloSobrio ? "Total final de la factura ($)" : "TOTAL FINAL DE LA FACTURA ($)");
+        if (estiloSobrio) titulo.setFont(new Font("Segoe UI",Font.PLAIN,14));
         panel.add(titulo, c);
         txtTotalFactura = new JTextField();
-        txtTotalFactura.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        txtTotalFactura.setFont(new Font("Segoe UI", estiloSobrio ? Font.PLAIN : Font.BOLD, 16));
         txtTotalFactura.setForeground(AZUL_OSCURO);
         txtTotalFactura.setBackground(Color.WHITE);
         txtTotalFactura.setBorder(BorderFactory.createCompoundBorder(
@@ -2373,14 +2591,22 @@ public class DialogoEntradaManual extends JDialog {
         txtTotalFactura.setPreferredSize(new Dimension(240, 42));
         txtTotalFactura.setToolTipText("Ingresá el total que figura en la factura al terminar de cargar productos.");
         c.gridx = 1;
-        c.weightx = 0.5;
+        c.weightx = estiloSobrio ? 0 : 0.5;
         c.fill = GridBagConstraints.HORIZONTAL;
         panel.add(txtTotalFactura, c);
+        if (estiloSobrio) {
+            c.gridx=2; c.weightx=1;
+            panel.add(Box.createHorizontalGlue(),c);
+        }
         lblResumenFiscal = new JLabel("Completá el total de la factura para comparar importes.");
         lblResumenFiscal.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         lblResumenFiscal.setForeground(AZUL_OSCURO);
         c.gridx = 2;
         c.weightx = 1;
+        if (estiloSobrio) {
+            c.gridx=0; c.gridy=1; c.gridwidth=3; c.weightx=1;
+            lblResumenFiscal.setFont(new Font("Segoe UI",Font.PLAIN,13));
+        }
         panel.add(lblResumenFiscal, c);
         txtTotalFactura.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { actualizarResumenFiscal(); }
@@ -2407,9 +2633,7 @@ public class DialogoEntradaManual extends JDialog {
                         new BorderLayout()
                 );
 
-        footer.setBackground(
-                new Color(230, 242, 253)
-        );
+        footer.setBackground(estiloSobrio ? Color.WHITE : new Color(230, 242, 253));
 
         footer.setBorder(
                 BorderFactory.createCompoundBorder(
@@ -2421,9 +2645,9 @@ public class DialogoEntradaManual extends JDialog {
                                 BORDE
                         ),
                         new EmptyBorder(
-                                12,
+                                estiloSobrio ? 5 : 12,
                                 20,
-                                12,
+                                estiloSobrio ? 5 : 12,
                                 20
                         )
                 )
@@ -2460,7 +2684,12 @@ public class DialogoEntradaManual extends JDialog {
                 new Color(35, 50, 70)
         );
 
-        iconoLabel(lblTotal, "dinero", AZUL_OSCURO);
+        if (estiloSobrio) {
+            lblTotal.setFont(new Font("Segoe UI",Font.PLAIN,15));
+            lblTotal.setForeground(SC_NAVY);
+            lblTotalCompra.setForeground(SC_TEAL);
+            lblTotalCompra.setFont(new Font("Segoe UI",Font.BOLD,22));
+        } else iconoLabel(lblTotal, "dinero", AZUL_OSCURO);
         total.add(lblTotal);
 
         total.add(
@@ -2486,6 +2715,10 @@ public class DialogoEntradaManual extends JDialog {
 
         botones.setOpaque(false);
 
+        if (estiloSobrio) {
+            btnCancelar.setPreferredSize(new Dimension(btnCancelar.getPreferredSize().width, 36));
+            btnConfirmar.setPreferredSize(new Dimension(btnConfirmar.getPreferredSize().width, 36));
+        }
         botones.add(
                 btnCancelar
         );
@@ -2752,9 +2985,9 @@ public class DialogoEntradaManual extends JDialog {
         JPanel panel = new JPanel(new BorderLayout(6, 0));
         panel.setOpaque(false);
         panel.add(cmbFormaCompra, BorderLayout.CENTER);
-        JButton agregar = new JButton("+ PRESENTACIÓN");
+        JButton agregar = new JButton(estiloSobrio ? "+ Presentación" : "+ PRESENTACIÓN");
         agregar.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        agregar.setPreferredSize(new Dimension(165, 46));
+        agregar.setPreferredSize(new Dimension(estiloSobrio ? 118 : 165, estiloSobrio ? 34 : 46));
         agregar.setBackground(new Color(0, 151, 92));
         agregar.setForeground(Color.WHITE);
         agregar.addActionListener(e -> {
@@ -2770,6 +3003,10 @@ public class DialogoEntradaManual extends JDialog {
             dlg.setVisible(true);
             if (dlg.tieneCambios()) cargarProductoSeleccionado(actual);
         });
+        if (estiloSobrio) {
+            agregar.setPreferredSize(new Dimension(132,34));
+            estiloBotonScanner(agregar,"gris");
+        }
         panel.add(agregar, BorderLayout.EAST);
         return panel;
     }
@@ -2988,7 +3225,7 @@ public class DialogoEntradaManual extends JDialog {
             BigDecimal margen = venta.subtract(unitario).multiply(new BigDecimal("100"))
                     .divide(venta, 2, RoundingMode.HALF_UP);
             lblMargenVenta.setText(margen.toPlainString().replace('.', ',') + " %");
-            lblMargenVenta.setForeground(margen.signum() < 0 ? ROJO : VERDE);
+            lblMargenVenta.setForeground(margen.signum() < 0 ? ROJO : estiloSobrio ? SC_TEAL : VERDE);
         }
     }
 
@@ -3386,7 +3623,7 @@ public class DialogoEntradaManual extends JDialog {
         boolean mostrarFactor = true;
         spnFactorCompra.setVisible(mostrarFactor);
         lblFactorCompraTitulo.setVisible(mostrarFactor);
-        lblFactorCompraTitulo.setText("CONTENIDO POR " + presentacion.getNombre());
+        lblFactorCompraTitulo.setText((estiloSobrio ? "Contenido por " : "CONTENIDO POR ") + presentacion.getNombre());
         lblFactorConversion.setText("1 " + presentacion.getNombre() + " = " + factor.stripTrailingZeros().toPlainString() + " " + codigoUnidad(productoSeleccionado.getUnidadVenta()));
         lblUnidadCantidad.setText(forma);
         lblCostoUnidad.setText("Costo por " + presentacion.getNombre());
@@ -4020,6 +4257,12 @@ public class DialogoEntradaManual extends JDialog {
             Color color,
             int ancho) {
 
+        if (estiloSobrio) {
+            JButton boton = new JButton(texto);
+            boton.setPreferredSize(new Dimension(ancho, 38));
+            estiloBotonScanner(boton, "gris");
+            return boton;
+        }
         JButton boton = new JButton(texto) {
             @Override protected void paintComponent(java.awt.Graphics g) {
                 java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
