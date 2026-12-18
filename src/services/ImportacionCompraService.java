@@ -9,12 +9,12 @@ public class ImportacionCompraService {
  public static void validarIdentidades(FacturaPdf f){
  Map<Integer,FacturaPdf.Linea> vistos=new HashMap<>();
  for(var l:f.lineas){if(l.producto==null)throw new IllegalArgumentException("Falta vincular: "+l.descripcion+" ("+l.codigo+")");
- if(!IdentidadPdfService.mismaDescripcion(l.descripcion,l.producto.getNombre()))throw new IllegalArgumentException("Producto incompatible: "+l.descripcion+" / "+l.producto.getNombre()+". Revisá la vinculación.");
+ if(!IdentidadPdfService.mismaDescripcion(l.descripcion,l.producto))throw new IllegalArgumentException("Producto incompatible: "+l.descripcion+" / "+l.producto.getNombre()+". Revisá la vinculación.");
  var anterior=vistos.putIfAbsent(l.producto.getIdProducto(),l);if(anterior!=null)throw new IllegalArgumentException("Dos renglones apuntan al mismo producto: "+anterior.descripcion+" / "+l.descripcion+". Revisá ambas vinculaciones antes de continuar.");}
  }
  public long confirmar(FacturaPdf f,Proveedor p,Deposito d, Map<Integer,DecisionPrecio> precios)throws Exception{
  if(!SesionUsuario.haySesion()||!MemoriaFacturaPdfService.mismoProveedor(f,p)||d==null||!d.isActivo()||!f.alertas.isEmpty()||f.lineas.isEmpty())throw new IllegalArgumentException("Revise sesión, proveedor, depósito y alertas");
- if(f.original==null||f.fecha==null||f.numero==null||!f.numero.matches("[0-9]{5}-[0-9]{8}")||!f.letra.matches("[ABC]"))throw new IllegalArgumentException("Comprobante incompleto");
+ NumeroComprobantePdf.validar(f);
  if(f.descuento.signum()!=0)throw new IllegalArgumentException("Descuento global requiere distribución antes de recibir");
  validarIdentidades(f);
  BigDecimal sum=BigDecimal.ZERO,iva=BigDecimal.ZERO;Set<Integer> ids=new HashSet<>();

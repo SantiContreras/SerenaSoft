@@ -31,7 +31,7 @@ public class MemoriaFacturaPdfService {
  public void recuperar(FacturaPdf f,Proveedor p)throws SQLException{
  if(!mismoProveedor(f,p))return;
  try(Connection cn=conexion.getConexion();PreparedStatement ps=cn.prepareStatement("SELECT * FROM factura_pdf_equivalencia WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ?")){
- for(FacturaPdf.Linea l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;if(l.codigo==null||l.codigo.trim().isEmpty()||l.unidad==null)continue;ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);try(ResultSet r=ps.executeQuery()){if(!r.next())continue;int id=r.getInt("id_producto");BigDecimal factor=r.getBigDecimal("factor");String unidadGuardada=r.getString("unidad_stock");if(r.next())continue;Producto prod=new ProductoDao().buscarPorId(id);if(prod==null||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod.getNombre())||!valida(prod,l,factor,cn)||!unidad(prod).equals(unidadGuardada))continue;l.producto=prod;/* Recuperar factor confirmado solo si el PDF no indica uno contradictorio. */BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(unidad(prod))); if(!PresentacionPdf.pesoVariable(l.descripcion)&&!PresentacionPdf.normalizar(l.descripcion).matches(".*\\b(?:APROX|VARIABLE|PIEZA|HORMA)\\b.*")&&sugerido!=null&&sugerido.compareTo(factor)==0){l.factor=factor;l.revisarFactor=false;}else{l.revisarFactor=true;}}}
+ for(FacturaPdf.Linea l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;if(l.codigo==null||l.codigo.trim().isEmpty()||l.unidad==null)continue;ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);try(ResultSet r=ps.executeQuery()){if(!r.next())continue;int id=r.getInt("id_producto");BigDecimal factor=r.getBigDecimal("factor");String unidadGuardada=r.getString("unidad_stock");if(r.next())continue;Producto prod=new ProductoDao().buscarPorId(id);if(prod==null||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod)||!valida(prod,l,factor,cn)||!unidad(prod).equals(unidadGuardada))continue;l.producto=prod;/* Recuperar factor confirmado solo si el PDF no indica uno contradictorio. */BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(unidad(prod))); if(!PresentacionPdf.pesoVariable(l.descripcion)&&!PresentacionPdf.normalizar(l.descripcion).matches(".*\\b(?:APROX|VARIABLE|PIEZA|HORMA)\\b.*")&&sugerido!=null&&sugerido.compareTo(factor)==0){l.factor=factor;l.revisarFactor=false;}else{l.revisarFactor=true;}}}
  }
  }
 
@@ -39,10 +39,18 @@ public class MemoriaFacturaPdfService {
  void guardar(Connection cn,FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{
  if(!mismoProveedor(f,p))throw new IllegalArgumentException("El CUIT del proveedor debe coincidir con el PDF");
  if(l.codigo==null||l.codigo.trim().isEmpty()||l.descripcion==null||l.unidad==null)throw new IllegalArgumentException("Artículo sin identificación suficiente");
- if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod.getNombre()))throw new IllegalArgumentException("Identidad incompatible: "+l.descripcion+" / "+prod.getNombre());
+ if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))throw new IllegalArgumentException("Identidad incompatible: "+l.descripcion+" / "+prod.getNombre());
  if(!valida(prod,l,factor,cn))throw new IllegalArgumentException("Configure primero una presentación activa compatible con la unidad de stock");
  try(PreparedStatement ps=cn.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id_producto=id_producto")){
  ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);ps.setInt(5,prod.getIdProducto());ps.setBigDecimal(6,factor);ps.setString(7,unidad(prod));ps.executeUpdate();}
+ // El peso variable es específico de cada recepción. La equivalencia conserva la identidad
+ // y el último factor verificado; los detalles históricos y el stock no se modifican aquí.
+ // No sobreescribir identidades, unidades ni factores fijos.
+ if(PresentacionPdf.pesoVariable(l.descripcion)&&"KG".equalsIgnoreCase(unidad(prod))&&!"KG".equals(PresentacionPdf.normalizar(l.unidad))){
+  try(var q=cn.prepareStatement("UPDATE factura_pdf_equivalencia SET factor=? WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ? AND id_producto=? AND unidad_stock=?")){
+   q.setBigDecimal(1,factor);q.setInt(2,p.getIdProveedor());q.setString(3,l.codigo);q.setString(4,l.unidad);q.setString(5,l.descripcion);q.setInt(6,prod.getIdProducto());q.setString(7,unidad(prod));q.executeUpdate();
+  }
+ }
  try(var q=cn.prepareStatement("SELECT id_producto,factor,unidad_stock,descripcion_pdf FROM factura_pdf_equivalencia WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ? AND factor=? FOR UPDATE")){
  q.setInt(1,p.getIdProveedor());q.setString(2,l.codigo);q.setString(3,l.unidad);q.setString(4,l.descripcion);q.setBigDecimal(5,factor);
  try(var r=q.executeQuery()){if(!r.next()||r.getInt(1)!=prod.getIdProducto()||r.getBigDecimal(2).compareTo(factor)!=0||!unidad(prod).equals(r.getString(3)))throw new SQLException("Equivalencia existente incompatible: "+l.codigo+". Requiere revisión explícita.");}}
@@ -55,7 +63,7 @@ public class MemoriaFacturaPdfService {
  try(Connection c=conexion.getConexion()){c.setAutoCommit(false);try{
  var orden=new ArrayList<Integer>();for(int i=0;i<lineas.size();i++)orden.add(i);orden.sort(Comparator.comparingInt(i->productos.get(i).getIdProducto()));
  Map<Producto,String> anteriores=new IdentityHashMap<>();
- try{for(int i:orden){Producto prod=productos.get(i);String nuevo=renombres.get(prod.getIdProducto());if(nuevo!=null){if(nuevo.length()>180||!IdentidadPdfService.mismaDescripcion(nuevo,lineas.get(i).descripcion))throw new SQLException("Nombre inválido");
+ try{for(int i:orden){Producto prod=productos.get(i);String nuevo=renombres.get(prod.getIdProducto());if(nuevo!=null){if(nuevo.length()>180||!IdentidadPdfService.mismaDescripcion(nuevo,lineas.get(i).descripcion,unidad(prod)))throw new SQLException("Nombre inválido");
  try(var q=c.prepareStatement("SELECT id_producto,nombre FROM producto WHERE activo=1 FOR UPDATE");var r=q.executeQuery()){while(r.next())if(r.getInt(1)!=prod.getIdProducto()&&IdentidadPdfService.mismaDescripcion(nuevo,r.getString(2)))throw new SQLException("Ya existe otro producto con esa identidad: "+nuevo);}
  try(var q=c.prepareStatement("UPDATE producto SET nombre=? WHERE id_producto=? AND BINARY nombre=BINARY ? AND activo=1")){q.setString(1,nuevo);q.setInt(2,prod.getIdProducto());q.setString(3,prod.getNombre());if(q.executeUpdate()!=1)throw new SQLException("Ficha modificada por otro usuario");}anteriores.put(prod,prod.getNombre());prod.setNombre(nuevo);}
  configurar(c,lineas.get(i),prod,factores.get(i));guardar(c,f,p,lineas.get(i),prod,factores.get(i));}c.commit();}catch(SQLException|RuntimeException ex){anteriores.forEach(Producto::setNombre);throw ex;}

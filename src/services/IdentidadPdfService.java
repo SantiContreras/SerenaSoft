@@ -10,7 +10,17 @@ public final class IdentidadPdfService {
  static String medida(String s){var m=java.util.regex.Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s*(kg|ml|gr|g|l)\\b").matcher(s==null?"":s);if(!m.find())return "";var v=new java.math.BigDecimal(m.group(1).replace(',','.'));String u=m.group(2).toLowerCase(Locale.ROOT);if(u.equals("kg")||u.equals("l"))v=v.multiply(java.math.BigDecimal.valueOf(1000));return (u.equals("l")||u.equals("ml")?"ml":"g")+v.stripTrailingZeros().toPlainString();}
  private record Perfil(String clave,String nombre,String medida,String marca,String variedad,Set<String> palabras){}
  private static Perfil perfil(String nombre){String n=normalizar(nombre);var v=java.util.regex.Pattern.compile("\\bvariedad (\\d+)\\b").matcher(n);return new Perfil(claveComercial(nombre),n,medida(nombre),ClasificacionCatalogo.marcaSugerida(nombre,List.of()),v.find()?v.group(1):"",palabras(nombre));}
- public static String claveComercial(String s){String n=s==null?"":s; n=n.replaceAll("(?iu)\\s*\\((?:pack|caja|bulto|paquete|bandeja|cart[oó]n|display|disp|bl[ií]ster|caj[oó]n|jaula)\\s*x\\s*\\d+\\s*(?:paquetes|unidades|maples)?\\s*\\)\\s*$", ""); return normalizar(n.replaceAll("(?<=\\d),(?=\\d)", "."));}
+ private static String sinEmbalajeExterior(String s){String n=s==null?"":s;return n.replaceAll("(?iu)\\s*\\((?:pack|caja|bulto|paquete|bandeja|cart[oó]n|display|disp|bl[ií]ster|caj[oó]n|jaula)\\s*x\\s*\\d+\\s*(?:paquetes|unidades|maples)?\\s*\\)\\s*$", "");}
+ public static String claveComercial(String s){return normalizar(sinEmbalajeExterior(s).replaceAll("(?<=\\d),(?=\\d)", "."));}
+ public static String claveComercial(String s,String stock){
+  return claveComercial("KG".equalsIgnoreCase(stock)?NombreComercialPdf.nombreKg(sinEmbalajeExterior(s)).replaceFirst("(?iu)\\s+x\\s*kg$",""):s);
+ }
+ public static boolean mismaDescripcion(String a,String b,String stock){
+  String k=claveComercial(a,stock);return !k.isBlank()&&k.equals(claveComercial(b,stock));
+ }
+ public static boolean mismaDescripcion(String a,model.Producto p){
+  return p!=null&&p.getUnidadVenta()!=null&&mismaDescripcion(a,p.getNombre(),p.getUnidadVenta().getCodigo());
+ }
  public static boolean mismaDescripcion(String a,String b){return !claveComercial(a).isBlank()&&claveComercial(a).equals(claveComercial(b));}
  private static String comparar(Perfil a,Perfil b){if(a.nombre.isEmpty()||b.nombre.isEmpty())return null;if(!a.medida.isEmpty()&&!b.medida.isEmpty()&&!a.medida.equals(b.medida))return null;if(!a.marca.isBlank()&&!b.marca.isBlank()&&!a.marca.equalsIgnoreCase(b.marca))return null;if(!a.variedad.equals(b.variedad))return null;if(a.nombre.equals(b.nombre))return "Descripción exacta";return null;}
  private static boolean codigoIgual(String a,String b,String barra){return a!=null&&!a.isBlank()&&(a.equalsIgnoreCase(b)||a.equalsIgnoreCase(barra));}

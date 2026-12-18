@@ -19,6 +19,7 @@ public final class FacturaFormatoComercialParser {
  f.proveedor=find("^Raz.n Social:\\s*([^\\r\\n]+)",t).group(1).trim();
  f.cuit=find("^CUIT:\\s*([0-9-]+)",t).group(1);
  f.numero=find("Punto de Venta:\\s*(\\d+)",t).group(1)+"-"+find("Comp\\.\\s*Nro:\\s*(\\d+)",t).group(1);
+ f.numero=NumeroComprobantePdf.normalizar(f.numero);
  f.fecha=LocalDate.parse(find("Fecha de Emisi.n:\\s*(\\d{2}/\\d{2}/\\d{4})",t).group(1),DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
  f.total=n(find("Importe Total:\\s*\\$?\\s*("+N+")",t).group(1));
  f.subtotal=n(find("^(?:Subtotal|Importe Neto Gravado):\\s*\\$?\\s*("+N+")",t).group(1));
@@ -34,6 +35,7 @@ public final class FacturaFormatoComercialParser {
  // No interpretar impuestos discriminados como IVA incluido.
  boolean aFiscal=f.letra.equals("A"); Matcher taxes=Pattern.compile("(?m)^IVA\\s+[0-9.,]+%:\\s*\\$?\\s*("+N+")").matcher(t); while(taxes.find())f.iva=f.iva.add(n(taxes.group(1))); Matcher otros=Pattern.compile("(?im)^Importe Otros Tributos:\\s*\\$?\\s*("+N+")").matcher(t); if(otros.find())f.otrosTributos=n(otros.group(1));
  String body;
+ java.util.List<String> codigosNumerados=new java.util.ArrayList<>();
  boolean numerado=Pattern.compile("(?im)^\\s*#\\s+C.digo\\s*/\\s*EAN[^\\r\\n]*Precio Unit\\.").matcher(t).find();
  if(numerado){
  Matcher h=find("^\\s*#\\s+C.digo[^\\r\\n]*Precio Unit\\.",t);
@@ -44,11 +46,12 @@ public final class FacturaFormatoComercialParser {
  raw=raw.replaceAll("(?im)^\\h*#\\h+C.digo[^\\r\\n]*Precio Unit\\.[^\\r\\n]*$", "");
  Matcher first=find("^\\s*\\d{3,}\\s+[A-Za-z0-9][A-Za-z0-9._/-]*",raw);
  body=raw.substring(first.start());
- Matcher ordinal=Pattern.compile("(?m)^\\h*(\\d{3,})\\h+(?=[A-Za-z0-9])").matcher(body);
+ Matcher ordinal=Pattern.compile("(?m)^\\h*(\\d{3,})\\h+(?=([A-Za-z0-9][A-Za-z0-9._/-]*)(?:\\h|$))").matcher(body);
  int esperado=1;
  while(ordinal.find()){
   if(!ordinal.group(1).equals(String.format(Locale.ROOT,"%0"+ordinal.group(1).length()+"d",esperado)))
    f.alertas.add("Secuencia de renglones inesperada: "+ordinal.group(1)+"; esperado "+esperado);
+  codigosNumerados.add(ordinal.group(2));
   esperado++;
  }
  body=ordinal.replaceAll("");
@@ -69,9 +72,11 @@ public final class FacturaFormatoComercialParser {
  a.factor=BigDecimal.ONE;a.revisarFactor=!a.unidad.equals("UN")&&!a.unidad.equals("KG");
  if(factor.find() && !a.descripcion.substring(factor.end()).matches("(?i)^\\s*(kg|g|ml|l)\\b.*"))a.factor=new BigDecimal(factor.group(1));
  if(a.factor.signum()<=0)throw new IllegalArgumentException("Factor inválido: "+a.codigo);
+ if(numerado&&(f.lineas.size()>=codigosNumerados.size()||!a.codigo.equals(codigosNumerados.get(f.lineas.size()))))f.alertas.add("Código de renglón numerado no coincide; revisar encabezado o salto de página: "+a.codigo);
  f.lineas.add(a);sum=sum.add(a.importe);pending="";
  }
  if(!pending.isBlank())f.alertas.add("Texto de detalle sin interpretar: "+pending); if(f.lineas.isEmpty())throw new IllegalArgumentException("No se detectaron artículos"); if(sum.compareTo(f.subtotal)!=0)f.alertas.add("Detalle $"+sum+" distinto del neto PDF $"+f.subtotal); if(f.subtotal.add(f.iva).add(f.otrosTributos).compareTo(f.total)!=0)f.alertas.add("Total fiscal no conciliado"); if(aFiscal){BigDecimal ex=BigDecimal.ZERO,ng=BigDecimal.ZERO,gr=BigDecimal.ZERO;for(var l:f.lineas){switch(l.condicionFiscal){case "EXENTO" -> ex=ex.add(l.importe);case "NO_GRAVADO" -> ng=ng.add(l.importe);default -> gr=gr.add(l.importe);}}if(ex.add(ng).compareTo(f.exento.add(f.noGravado))!=0||gr.compareTo(f.netoGravado)!=0)f.alertas.add("Bases fiscales por artículo no conciliadas");else {f.exento=ex;f.noGravado=ng;} BigDecimal ivaLineas=BigDecimal.ZERO;for(FacturaPdf.Linea l:f.lineas)ivaLineas=ivaLineas.add(l.totalConIva.subtract(l.importe));if(!ConciliacionIvaPdf.valida(f))f.alertas.add("IVA detalle $"+ivaLineas+" distinto de IVA PDF $"+f.iva);}
+ if(numerado && codigosNumerados.size()!=f.lineas.size())f.alertas.add("Cantidad de filas numeradas no coincide con el detalle interpretado");
  if(numerado){Matcher count=Pattern.compile("(?im)^Total renglones:\\s*(\\d+)").matcher(t);if(count.find() && Integer.parseInt(count.group(1))!=f.lineas.size())f.alertas.add("Cantidad de renglones no conciliada");}
  return f;
  }
