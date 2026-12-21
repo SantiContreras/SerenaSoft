@@ -4,6 +4,6 @@ public class FacturaPdf {
  public final List<String> alertas=new ArrayList<>(); public BigDecimal otrosTributos=BigDecimal.ZERO; public boolean demo; public BigDecimal ivaIncluido=BigDecimal.ZERO; public String proveedor,cuit,numero,letra,texto,nombreArchivo; public LocalDate fecha; public byte[] original;
  public BigDecimal netoGravado=BigDecimal.ZERO, exento=BigDecimal.ZERO, noGravado=BigDecimal.ZERO;
  public BigDecimal subtotal,descuento,iva,total; public final List<Linea> lineas=new ArrayList<>();
- public static class Linea { public String condicionFiscal="GRAVADO"; public BigDecimal alicuota=BigDecimal.ZERO,totalConIva=BigDecimal.ZERO; public String codigo,descripcion,unidad; public String rolCodigo=""; public String confirmacionRolCodigo=""; public BigDecimal factor,cantidad,costo,importe; public Producto producto; public BigDecimal bonificacion=BigDecimal.ZERO; public boolean revisarFactor;
- public BigDecimal stock(){return cantidad.multiply(factor);} public BigDecimal costoBase(){return costo.divide(factor,2,RoundingMode.HALF_UP);} }
+ public static class Linea { public String condicionFiscal="GRAVADO"; public BigDecimal alicuota=BigDecimal.ZERO,totalConIva=BigDecimal.ZERO; public String codigo,descripcion,unidad; public String rolCodigo=""; public String confirmacionRolCodigo=""; public BigDecimal factor,cantidad,costo,importe; public Producto producto; public BigDecimal bonificacion=BigDecimal.ZERO; public boolean revisarFactor; public BigDecimal pesoTotalReal; public boolean pesoVerificado; public String origenPeso="";
+ public BigDecimal stock(){return pesoTotalReal!=null?pesoTotalReal:cantidad.multiply(factor);} public BigDecimal costoBase(){return importe.divide(stock(),2,RoundingMode.HALF_UP);} }
 }

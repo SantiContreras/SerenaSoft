@@ -72,24 +72,23 @@ public class ProductoPresentacionDao {
         String sql = "INSERT INTO producto_presentacion "
                 + "(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo) "
                 + "VALUES (?,?,?,?,?,?)";
-        try (Connection cn = conexion.getConexion(); PreparedStatement ps = cn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, p.getIdProducto());
-            ps.setString(2, p.getNombre().trim());
-            ps.setInt(3, p.getUnidadCompra().getIdUnidad());
-            ps.setBigDecimal(4, p.getFactorConversion());
-            ps.setBoolean(5, p.isPredeterminada());
-            ps.setBoolean(6, p.isActivo());
-            if (ps.executeUpdate() != 1) {
-                throw new SQLException("No se guardó la presentación.");
-            }
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (!rs.next()) {
-                    throw new SQLException("No se obtuvo el ID generado.");
+        try (Connection cn = conexion.getConexion()) {
+            cn.setAutoCommit(false);
+            try {
+                try (PreparedStatement lock=cn.prepareStatement("SELECT id_producto FROM producto WHERE id_producto=? FOR UPDATE")) {
+                    lock.setInt(1,p.getIdProducto());try(ResultSet r=lock.executeQuery()){if(!r.next())throw new SQLException("Producto inexistente");}
                 }
-                int id = rs.getInt(1);
-                p.setIdPresentacion(id);
-                return id;
-            }
+                try (PreparedStatement q=cn.prepareStatement("SELECT id_presentacion,nombre FROM producto_presentacion WHERE id_producto=? AND id_unidad_compra=? AND factor_conversion=? AND activo=1 FOR UPDATE")) {
+                    q.setInt(1,p.getIdProducto());q.setInt(2,p.getUnidadCompra().getIdUnidad());q.setBigDecimal(3,p.getFactorConversion());
+                    try(ResultSet r=q.executeQuery()){if(p.isActivo()&&r.next())throw new SQLException("Ya existe una presentación equivalente: "+r.getString(2));}
+                }
+                try (PreparedStatement ps = cn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setInt(1,p.getIdProducto());ps.setString(2,p.getNombre().trim());ps.setInt(3,p.getUnidadCompra().getIdUnidad());
+                    ps.setBigDecimal(4,p.getFactorConversion());ps.setBoolean(5,p.isPredeterminada());ps.setBoolean(6,p.isActivo());
+                    if(ps.executeUpdate()!=1)throw new SQLException("No se guardó la presentación.");
+                    try(ResultSet rs=ps.getGeneratedKeys()){if(!rs.next())throw new SQLException("No se obtuvo el ID generado.");int id=rs.getInt(1);cn.commit();p.setIdPresentacion(id);return id;}
+                }
+            }catch(SQLException|RuntimeException ex){cn.rollback();throw ex;}
         }
     }
 

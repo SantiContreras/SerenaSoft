@@ -174,6 +174,15 @@ public class DialogoPresentacionesProducto extends JDialog {
                 // El índice único es (id_producto,nombre), INCLUSO cuando activo=0.
                 // Se reutiliza la presentación desactivada si coincide su factor;
                 // para otro factor se crea una versión con nombre distinto.
+                // Bloqueo común con recepción PDF: la identidad no depende del nombre.
+                try(PreparedStatement lock=cn.prepareStatement("SELECT id_producto FROM producto WHERE id_producto=? FOR UPDATE")){
+                    lock.setInt(1,idProducto);try(ResultSet r=lock.executeQuery()){if(!r.next())throw new SQLException("Producto inexistente");}
+                }
+                int unidadDestino=resolverUnidadPresentacion(cn,t);
+                try(PreparedStatement q=cn.prepareStatement("SELECT nombre FROM producto_presentacion WHERE id_producto=? AND id_unidad_compra=? AND factor_conversion=? AND activo=1 FOR UPDATE")){
+                    q.setInt(1,idProducto);q.setInt(2,unidadDestino);q.setBigDecimal(3,f);
+                    try(ResultSet r=q.executeQuery()){if(r.next())throw new IllegalArgumentException("Ya existe una presentación equivalente: "+r.getString(1)+". Utilizá esa presentación.");}
+                }
                 String nombreDestino = t;
                 Integer idExistente = null;
                 BigDecimal factorExistente = null;
@@ -212,7 +221,7 @@ public class DialogoPresentacionesProducto extends JDialog {
                         String sql="INSERT INTO producto_presentacion(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo,codigo_barra,precio_venta) VALUES(?,?,?,?,0,1,?,?)";
                         try(PreparedStatement ps=cn.prepareStatement(sql)) {
                             ps.setInt(1,idProducto);ps.setString(2,nombreDestino);
-                            ps.setInt(3,resolverUnidadPresentacion(cn,t));ps.setBigDecimal(4,f);
+                            ps.setInt(3,unidadDestino);ps.setBigDecimal(4,f);
                             if(bar.isEmpty())ps.setNull(5,Types.VARCHAR);else ps.setString(5,bar);
                             if(pv==null)ps.setNull(6,Types.DECIMAL);else ps.setBigDecimal(6,pv);
                             ps.executeUpdate();

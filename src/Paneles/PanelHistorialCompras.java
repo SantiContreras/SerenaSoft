@@ -386,8 +386,8 @@ public class PanelHistorialCompras extends JPanel {
             datos.setFont(new Font("Segoe UI",Font.PLAIN,13));datos.setForeground(TEXTO);
             JPanel cab=new JPanel(new GridLayout(2,1,0,5));cab.setOpaque(false);cab.add(titulo);cab.add(datos);root.add(cab,BorderLayout.NORTH);
             JTabbedPane tabs=new JTabbedPane();tabs.setFont(new Font("Segoe UI",Font.BOLD,13));tabs.setBackground(Color.WHITE);tabs.setForeground(AZUL);tabs.setOpaque(true);
-            DefaultTableModel detalles=new DefaultTableModel(new Object[]{"Producto","Ref. proveedor actual","Código barras actual","Presentación","Cantidad","Factor","Unidades stock","Costo","Subtotal","Código interno"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
-            JTable tablaDetalle=new JTable(detalles);estilizar(tablaDetalle);anchos(tablaDetalle,280,170,160,110,90,80,110,120,130,210);tabs.addTab("Productos comprados",scrollTabla(tablaDetalle));
+            DefaultTableModel detalles=new DefaultTableModel(new Object[]{"Producto","Código de factura","Código barras al comprar","Presentación","Cantidad","Factor/prom.","Ingreso stock","Costo presentación","Subtotal","Código interno","Origen peso","KG factura","KG aceptados"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
+            JTable tablaDetalle=new JTable(detalles);estilizar(tablaDetalle);anchos(tablaDetalle,280,170,160,110,90,80,110,120,130,210,120,100,100);tabs.addTab("Productos comprados",scrollTabla(tablaDetalle));
             DefaultTableModel impuestos=new DefaultTableModel(new Object[]{"Alícuota %","Base imponible","IVA","Crédito computable"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
             JTable tablaIva=new JTable(impuestos);estilizar(tablaIva);anchos(tablaIva,160,210,190,210);tabs.addTab("Impuestos",scrollTabla(tablaIva));
             estilizar(tablaAdjuntos);tablaAdjuntos.setAutoCreateRowSorter(true);
@@ -398,7 +398,7 @@ public class PanelHistorialCompras extends JPanel {
             panelAdjuntos.add(botones,BorderLayout.SOUTH);tabs.addTab("Facturas adjuntas",panelAdjuntos);root.add(tabs,BorderLayout.CENTER);
             RSButtonRound cerrar=boton("CERRAR",120);cerrar.addActionListener(e->dispose());JPanel pie=new JPanel(new FlowLayout(FlowLayout.RIGHT));pie.setOpaque(false);pie.add(cerrar);root.add(pie,BorderLayout.SOUTH);
             try{for(Object[] r:dao.detalles(compra.id)){
-                detalles.addRow(new Object[]{r[1],r[9],r[8],r[2],numero(r[3]),numero(r[4]),numero(r[5]),importe(r[6]),importe(r[7]),r[0]});
+                detalles.addRow(new Object[]{r[1],r[9],r[8],r[2],numero(r[3]),numero(r[4]),numero(r[5]),importe(r[6]),importe(r[7]),r[0],r[10],r[11]==null?"—":numero(r[11]),r[12]==null?"—":numero(r[12])});
             }
             for(Object[] r:dao.impuestos(compra.id)){
                 impuestos.addRow(new Object[]{numero(r[0]),importe(r[1]),importe(r[2]),importe(r[3])});

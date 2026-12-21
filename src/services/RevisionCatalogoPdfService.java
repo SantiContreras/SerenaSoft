@@ -32,13 +32,25 @@ public final class RevisionCatalogoPdfService {
  public static boolean necesitaRevision(FacturaPdf.Linea l){
   Producto p=l.producto;if(p==null||p.getUnidadVenta()==null||l.revisarFactor)return false;
   var d=datos(p);
-  return !sugerirNombre(l,p).equals(p.getNombre())||ClasificacionCatalogo.marcaPendiente(d.marca())||
-   ClasificacionCatalogo.clasificacionPendiente(d.categoria())||ClasificacionCatalogo.clasificacionPendiente(d.rubro());
+  // Una marca pendiente elegida explícitamente no debe detener todas las siguientes compras.
+  boolean marca=ClasificacionCatalogo.marcaPendiente(d.marca())&&
+    (!ClasificacionCatalogo.normal(d.marca()).equals(ClasificacionCatalogo.normal(ClasificacionCatalogo.MARCA_PENDIENTE))||
+     !ClasificacionCatalogo.marcaSugerida(l.descripcion,List.of()).isBlank());
+  String sugerida=ClasificacionCatalogo.categoriaSugerida(p.getNombre());
+  boolean categoria=ClasificacionCatalogo.clasificacionPendiente(d.categoria())&&
+    (d.categoria().isBlank()||!ClasificacionCatalogo.clasificacionPendiente(sugerida));
+  boolean rubro=ClasificacionCatalogo.clasificacionPendiente(d.rubro())&&
+    (d.rubro().isBlank()||!ClasificacionCatalogo.clasificacionPendiente(sugerida));
+  return !sugerirNombre(l,p).equals(p.getNombre())||marca||categoria||rubro;
  }
  public static void guardar(List<Cambio> cambios)throws SQLException{
   if(cambios.isEmpty())return;
   try(Connection c=conexion.getConexion()){c.setAutoCommit(false);
-   try{
+   try{guardar(c,cambios);c.commit();}catch(SQLException|RuntimeException ex){c.rollback();throw ex;}
+  }
+ }
+ public static void guardar(Connection c,List<Cambio> cambios)throws SQLException{
+ if(cambios.isEmpty())return;
     // Una lectura bloqueante y estable, evitando consultas por cada comparación.
     Map<Integer,Ficha> actuales=new LinkedHashMap<>();
     try(var q=c.prepareStatement("SELECT p.id_producto,p.nombre,p.id_marca,p.id_categoria,p.id_rubro,u.codigo FROM producto p JOIN unidad_medida u ON u.id_unidad=p.id_unidad_venta WHERE p.activo=1 ORDER BY p.id_producto FOR UPDATE");var r=q.executeQuery()){
@@ -53,13 +65,10 @@ public final class RevisionCatalogoPdfService {
      if(!n.equals(a.nombre()))for(Ficha otra:actuales.values())if(otra.id()!=a.id()&&(IdentidadPdfService.normalizar(n).equals(IdentidadPdfService.normalizar(otra.nombre()))||
        (a.stock().equals(otra.stock())&&IdentidadPdfService.mismaDescripcion(n,otra.nombre(),a.stock()))))throw new SQLException("Ya existe otra ficha con esa identidad: "+otra.nombre());
      var ids=ClasificacionCatalogo.guardar(c,cambio.datos());
-     try(var q=c.prepareStatement("UPDATE producto SET nombre=?,id_marca=?,id_categoria=?,id_rubro=? WHERE id_producto=? AND activo=1")){
-      q.setString(1,n);q.setObject(2,ids.marca());q.setObject(3,ids.categoria());q.setObject(4,ids.rubro());q.setInt(5,a.id());q.executeUpdate();
+     try(var q=c.prepareStatement("UPDATE producto SET nombre=?,descripcion=CASE WHEN descripcion IS NULL OR BINARY descripcion=BINARY ? THEN ? ELSE descripcion END,id_marca=?,id_categoria=?,id_rubro=? WHERE id_producto=? AND activo=1")){
+      q.setString(1,n);q.setString(2,a.nombre());q.setString(3,n);q.setObject(4,ids.marca());q.setObject(5,ids.categoria());q.setObject(6,ids.rubro());q.setInt(7,a.id());q.executeUpdate();
      }
      actuales.put(a.id(),new Ficha(a.id(),n,ids.marca(),ids.categoria(),ids.rubro(),a.stock()));
     }
-    c.commit();
-   }catch(SQLException|RuntimeException ex){c.rollback();throw ex;}
-  }
  }
 }

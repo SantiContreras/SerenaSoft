@@ -61,11 +61,11 @@ public class HistorialComprasDao {
 
     public List<Object[]> detalles(long id) throws SQLException {
         List<Object[]> lista=new ArrayList<>();
-        String sql="SELECT p.codigo,p.nombre,cd.unidad_compra,cd.cantidad,cd.factor_conversion,cd.cantidad_stock,cd.costo_unitario,cd.subtotal,COALESCE(NULLIF(TRIM(p.codigo_barra),''),'Sin asignar'), "
-          +"COALESCE((SELECT CASE WHEN COUNT(DISTINCT e.codigo_pdf)=1 THEN MIN(e.codigo_pdf) WHEN COUNT(DISTINCT e.codigo_pdf)>1 THEN 'Varios: revisar PDF' ELSE NULL END FROM factura_pdf_equivalencia e WHERE e.id_proveedor=c.id_proveedor AND e.id_producto=cd.id_producto AND e.factor=cd.factor_conversion AND e.unidad_pdf=cd.unidad_compra),'Sin referencia') "
-          +"FROM compra_detalle cd JOIN producto p ON p.id_producto=cd.id_producto JOIN compra c ON c.id_compra=cd.id_compra WHERE cd.id_compra=? ORDER BY cd.id_detalle";
+        String sql="SELECT COALESCE(s.codigo_interno,p.codigo),COALESCE(s.nombre_comercial,CONCAT(p.nombre,' (actual)')),cd.unidad_compra,cd.cantidad,cd.factor_conversion,cd.cantidad_stock,cd.costo_unitario,cd.subtotal,CASE WHEN s.id_detalle IS NOT NULL THEN COALESCE(s.codigo_barra,'Sin asignar') ELSE CONCAT(COALESCE(NULLIF(TRIM(p.codigo_barra),''),'Sin asignar'),' (actual)') END, "
+          +"COALESCE(s.codigo_pdf, CONCAT(COALESCE((SELECT CASE WHEN COUNT(DISTINCT e.codigo_pdf)=1 THEN MIN(e.codigo_pdf) WHEN COUNT(DISTINCT e.codigo_pdf)>1 THEN 'Varios: revisar PDF' ELSE NULL END FROM factura_pdf_equivalencia e WHERE e.id_proveedor=c.id_proveedor AND e.id_producto=cd.id_producto AND e.factor=cd.factor_conversion AND e.unidad_pdf=cd.unidad_compra),'Sin referencia'),' (actual)')), COALESCE(peso.origen,'—'),peso.peso_informado,peso.peso_aceptado "
+          +"FROM compra_detalle cd JOIN producto p ON p.id_producto=cd.id_producto JOIN compra c ON c.id_compra=cd.id_compra LEFT JOIN compra_detalle_pdf_snapshot s ON s.id_detalle=cd.id_detalle LEFT JOIN compra_detalle_pdf_peso peso ON peso.id_detalle=cd.id_detalle WHERE cd.id_compra=? ORDER BY cd.id_detalle";
         try(Connection c=conexion.getConexion();PreparedStatement ps=c.prepareStatement(sql)){
-            ps.setLong(1,id);try(ResultSet rs=ps.executeQuery()){while(rs.next())lista.add(new Object[]{rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9),rs.getString(10)});}
+            ps.setLong(1,id);try(ResultSet rs=ps.executeQuery()){while(rs.next())lista.add(new Object[]{rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getBigDecimal(7),rs.getBigDecimal(8),rs.getString(9),rs.getString(10),rs.getString(11),rs.getBigDecimal(12),rs.getBigDecimal(13)});}
         }return lista;
     }
     public List<Object[]> impuestos(long id) throws SQLException {

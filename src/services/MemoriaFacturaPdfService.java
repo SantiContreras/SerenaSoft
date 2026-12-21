@@ -13,25 +13,36 @@ public class MemoriaFacturaPdfService {
  private String unidad(Producto p){return p.getUnidadVenta()==null?"":p.getUnidadVenta().getCodigo();}
  public static boolean clasificacionValida(Producto p){return p!=null&&p.getUnidadVenta()!=null&&(p.isPesable()=="KG".equalsIgnoreCase(p.getUnidadVenta().getCodigo()));}
  private boolean valida(Producto p,FacturaPdf.Linea l,BigDecimal factor,Connection cn)throws SQLException{
- return p!=null&&p.isActivo()&&p.isControlaStock()&&factor!=null&&factor.signum()>0&&p.getUnidadVenta()!=null&&clasificacionValida(p)&&(!"KG".equals(PresentacionPdf.normalizar(l.unidad))||("KG".equalsIgnoreCase(unidad(p))&&factor.compareTo(BigDecimal.ONE)==0))&&(p.getUnidadVenta().isPermiteDecimales()||l.cantidad.multiply(factor).stripTrailingZeros().scale()<=0)&&new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,cn);
+ return p!=null&&p.isActivo()&&p.isControlaStock()&&factor!=null&&factor.signum()>0&&p.getUnidadVenta()!=null&&clasificacionValida(p)&&(!"KG".equals(PresentacionPdf.normalizar(l.unidad))||("KG".equalsIgnoreCase(unidad(p))&&factor.compareTo(BigDecimal.ONE)==0))&&(p.getUnidadVenta().isPermiteDecimales()||l.cantidad.multiply(factor).stripTrailingZeros().scale()<=0)&&(PesoRecepcion.variable(l,unidad(p))||new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,cn));
  }
  public void configurar(FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{try(Connection c=conexion.getConexion()){c.setAutoCommit(false);try{configurar(c,l,p,factor);c.commit();}catch(SQLException|RuntimeException e){c.rollback();throw e;}}}
  void configurar(Connection c,FacturaPdf.Linea l,Producto p,BigDecimal factor)throws SQLException{
  if(p==null||!p.isActivo()||!p.isControlaStock()||p.getUnidadVenta()==null||factor==null||factor.signum()<=0)throw new IllegalArgumentException("Producto o factor inválido");
  if(!clasificacionValida(p))throw new IllegalArgumentException("Ficha incompatible: "+p.getNombre()+". Revisá unidad de venta y clasificación pesable en Artículos antes de continuar.");
- factor=factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.multiply(factor).setScale(3,RoundingMode.UNNECESSARY);
+ boolean variable=PesoRecepcion.variable(l,unidad(p));factor=factor.setScale(3,RoundingMode.UNNECESSARY);if(!variable)l.cantidad.multiply(factor).setScale(3,RoundingMode.UNNECESSARY);
  if(!p.getUnidadVenta().isPermiteDecimales()&&l.cantidad.multiply(factor).stripTrailingZeros().scale()>0)throw new IllegalArgumentException("Stock fraccionario incompatible");
  if("KG".equals(PresentacionPdf.normalizar(l.unidad))&&(!"KG".equalsIgnoreCase(unidad(p))||factor.compareTo(BigDecimal.ONE)!=0))throw new IllegalArgumentException("Factura por KG: factor debe ser 1 y stock KG");
  try(var q=c.prepareStatement("SELECT p.id_producto FROM producto p JOIN unidad_medida u ON u.id_unidad=p.id_unidad_venta WHERE p.id_producto=? AND p.activo=1 AND p.controla_stock=1 AND u.activo=1 AND u.codigo=? FOR UPDATE")){q.setInt(1,p.getIdProducto());q.setString(2,unidad(p));try(var r=q.executeQuery()){if(!r.next())throw new SQLException("Producto inexistente");}}
- int idUnidad=AltaMasivaPdfService.unidad(c,l.unidad);
- if(!new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(l.unidad),factor,c)){
- try(var q=c.prepareStatement("INSERT INTO producto_presentacion(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo) SELECT ?,?,id_unidad,?,0,1 FROM unidad_medida WHERE id_unidad=? AND activo=1")){q.setInt(1,p.getIdProducto());q.setString(2,l.unidad+" x "+factor.stripTrailingZeros().toPlainString());q.setBigDecimal(3,factor);q.setInt(4,idUnidad);if(q.executeUpdate()!=1)throw new SQLException("Unidad no configurada: "+l.unidad);}}
+ String unidadPresentacion=variable?"KG":l.unidad;BigDecimal factorPresentacion=variable?BigDecimal.ONE:factor;int idUnidad=AltaMasivaPdfService.unidad(c,unidadPresentacion);
+ if(!new ProductoPresentacionDao().existeActiva(p.getIdProducto(),PresentacionPdf.normalizar(unidadPresentacion),factorPresentacion,c)){
+ try(var q=c.prepareStatement("INSERT INTO producto_presentacion(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo) SELECT ?,?,id_unidad,?,0,1 FROM unidad_medida WHERE id_unidad=? AND activo=1")){q.setInt(1,p.getIdProducto());q.setString(2,unidadPresentacion+" x "+factorPresentacion.stripTrailingZeros().toPlainString());q.setBigDecimal(3,factorPresentacion);q.setInt(4,idUnidad);if(q.executeUpdate()!=1)throw new SQLException("Unidad no configurada: "+l.unidad);}}
  if(!valida(p,l,factor,c))throw new SQLException("Presentación incompatible");
  }
  public void recuperar(FacturaPdf f,Proveedor p)throws SQLException{
  if(!mismoProveedor(f,p))return;
- try(Connection cn=conexion.getConexion();PreparedStatement ps=cn.prepareStatement("SELECT * FROM factura_pdf_equivalencia WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ?")){
- for(FacturaPdf.Linea l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;if(l.codigo==null||l.codigo.trim().isEmpty()||l.unidad==null)continue;ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);try(ResultSet r=ps.executeQuery()){if(!r.next())continue;int id=r.getInt("id_producto");BigDecimal factor=r.getBigDecimal("factor");String unidadGuardada=r.getString("unidad_stock");if(r.next())continue;Producto prod=new ProductoDao().buscarPorId(id);if(prod==null||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod)||!valida(prod,l,factor,cn)||!unidad(prod).equals(unidadGuardada))continue;l.producto=prod;/* Recuperar factor confirmado solo si el PDF no indica uno contradictorio. */BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,PresentacionPdf.normalizar(unidad(prod))); if(!PresentacionPdf.pesoVariable(l.descripcion)&&!PresentacionPdf.normalizar(l.descripcion).matches(".*\\b(?:APROX|VARIABLE|PIEZA|HORMA)\\b.*")&&sugerido!=null&&sugerido.compareTo(factor)==0){l.factor=factor;l.revisarFactor=false;}else{l.revisarFactor=true;}}}
+ try(Connection cn=conexion.getConexion();PreparedStatement ps=cn.prepareStatement("SELECT codigo_pdf,id_producto,unidad_stock,unidad_pdf,descripcion_pdf,factor FROM factura_pdf_equivalencia WHERE id_proveedor=?")){
+  record Ref(int id,String unidad){}
+  Map<String,Set<Ref>> refs=new HashMap<>();Map<String,BigDecimal> anteriores=new HashMap<>();Map<Integer,Producto> productos=new HashMap<>();
+  ps.setInt(1,p.getIdProveedor());try(var r=ps.executeQuery()){while(r.next()){refs.computeIfAbsent(r.getString(1),k->new HashSet<>()).add(new Ref(r.getInt(2),r.getString(3)));anteriores.put(r.getString(1)+"\u0000"+r.getString(4)+"\u0000"+r.getString(5),r.getBigDecimal(6));}}
+  for(var l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;var candidatos=refs.get(l.codigo);if(candidatos==null||candidatos.size()!=1)continue;Ref ref=candidatos.iterator().next();Producto prod=productos.get(ref.id());if(!productos.containsKey(ref.id())){prod=new ProductoDao().buscarPorId(ref.id());productos.put(ref.id(),prod);}
+   if(prod==null||!prod.isActivo()||!prod.isControlaStock()||!clasificacionValida(prod)||!unidad(prod).equals(ref.unidad())||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))continue;
+   String u=PresentacionPdf.normalizar(unidad(prod));if(PesoRecepcion.requiereKg(l)&&!"KG".equals(u))continue;
+   l.producto=prod;l.pesoTotalReal=null;l.pesoVerificado=false;l.origenPeso="";
+   BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,u);
+   BigDecimal previo=anteriores.get(l.codigo+"\u0000"+l.unidad+"\u0000"+l.descripcion);
+   if(PesoRecepcion.variable(l,u)||previo==null||sugerido==null||previo.compareTo(sugerido)!=0||sugerido.signum()<=0||PresentacionPdf.detectar(l.unidad,l.descripcion).revisar()||(!prod.getUnidadVenta().isPermiteDecimales()&&l.cantidad.multiply(sugerido).stripTrailingZeros().scale()>0)){l.revisarFactor=true;}
+   else{l.factor=sugerido;l.revisarFactor=false;}
+  }
  }
  }
 
@@ -41,12 +52,13 @@ public class MemoriaFacturaPdfService {
  if(l.codigo==null||l.codigo.trim().isEmpty()||l.descripcion==null||l.unidad==null)throw new IllegalArgumentException("Artículo sin identificación suficiente");
  if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))throw new IllegalArgumentException("Identidad incompatible: "+l.descripcion+" / "+prod.getNombre());
  if(!valida(prod,l,factor,cn))throw new IllegalArgumentException("Configure primero una presentación activa compatible con la unidad de stock");
+ boolean variable=PesoRecepcion.variable(l,unidad(prod)); if(variable)factor=BigDecimal.ONE;
  try(PreparedStatement ps=cn.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id_producto=id_producto")){
  ps.setInt(1,p.getIdProveedor());ps.setString(2,l.codigo);ps.setString(3,l.unidad);ps.setString(4,l.descripcion);ps.setInt(5,prod.getIdProducto());ps.setBigDecimal(6,factor);ps.setString(7,unidad(prod));ps.executeUpdate();}
  // El peso variable es específico de cada recepción. La equivalencia conserva la identidad
- // y el último factor verificado; los detalles históricos y el stock no se modifican aquí.
+ // y factor 1 como referencia KG; el peso real vive solo en el detalle y su snapshot.
  // No sobreescribir identidades, unidades ni factores fijos.
- if(PresentacionPdf.pesoVariable(l.descripcion)&&"KG".equalsIgnoreCase(unidad(prod))&&!"KG".equals(PresentacionPdf.normalizar(l.unidad))){
+ if(variable){
   try(var q=cn.prepareStatement("UPDATE factura_pdf_equivalencia SET factor=? WHERE id_proveedor=? AND codigo_pdf=? AND unidad_pdf=? AND BINARY descripcion_pdf=BINARY ? AND id_producto=? AND unidad_stock=?")){
    q.setBigDecimal(1,factor);q.setInt(2,p.getIdProveedor());q.setString(3,l.codigo);q.setString(4,l.unidad);q.setString(5,l.descripcion);q.setInt(6,prod.getIdProducto());q.setString(7,unidad(prod));q.executeUpdate();
   }
