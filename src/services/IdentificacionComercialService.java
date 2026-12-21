@@ -9,6 +9,7 @@ public final class IdentificacionComercialService {
  public static String sugerir(model.FacturaPdf.Linea l,String stock){
  if(!gtin(l.codigo)||!"UN".equals(stock))return "REFERENCIA";
  if(l.codigo.length()==14)return "PRESENTACION";
+ if(!"UN".equals(PresentacionPdf.normalizar(l.unidad)))return "REFERENCIA";
  return "UNIDAD";
  }
  public static boolean rolPermitido(model.FacturaPdf.Linea l,String stock,java.math.BigDecimal factor,String rol){

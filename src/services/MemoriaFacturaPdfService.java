@@ -28,13 +28,14 @@ public class MemoriaFacturaPdfService {
  try(var q=c.prepareStatement("INSERT INTO producto_presentacion(id_producto,nombre,id_unidad_compra,factor_conversion,es_predeterminada,activo) SELECT ?,?,id_unidad,?,0,1 FROM unidad_medida WHERE id_unidad=? AND activo=1")){q.setInt(1,p.getIdProducto());q.setString(2,unidadPresentacion+" x "+factorPresentacion.stripTrailingZeros().toPlainString());q.setBigDecimal(3,factorPresentacion);q.setInt(4,idUnidad);if(q.executeUpdate()!=1)throw new SQLException("Unidad no configurada: "+l.unidad);}}
  if(!valida(p,l,factor,c))throw new SQLException("Presentación incompatible");
  }
- public void recuperar(FacturaPdf f,Proveedor p)throws SQLException{
+ public void recuperar(FacturaPdf f,Proveedor p)throws SQLException{recuperar(f,p,Map.of());}
+ public void recuperar(FacturaPdf f,Proveedor p,Map<Integer,Producto> catalogo)throws SQLException{
  if(!mismoProveedor(f,p))return;
  try(Connection cn=conexion.getConexion();PreparedStatement ps=cn.prepareStatement("SELECT codigo_pdf,id_producto,unidad_stock,unidad_pdf,descripcion_pdf,factor FROM factura_pdf_equivalencia WHERE id_proveedor=?")){
   record Ref(int id,String unidad){}
   Map<String,Set<Ref>> refs=new HashMap<>();Map<String,BigDecimal> anteriores=new HashMap<>();Map<Integer,Producto> productos=new HashMap<>();
   ps.setInt(1,p.getIdProveedor());try(var r=ps.executeQuery()){while(r.next()){refs.computeIfAbsent(r.getString(1),k->new HashSet<>()).add(new Ref(r.getInt(2),r.getString(3)));anteriores.put(r.getString(1)+"\u0000"+r.getString(4)+"\u0000"+r.getString(5),r.getBigDecimal(6));}}
-  for(var l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;var candidatos=refs.get(l.codigo);if(candidatos==null||candidatos.size()!=1)continue;Ref ref=candidatos.iterator().next();Producto prod=productos.get(ref.id());if(!productos.containsKey(ref.id())){prod=new ProductoDao().buscarPorId(ref.id());productos.put(ref.id(),prod);}
+  for(var l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;var candidatos=refs.get(l.codigo);if(candidatos==null||candidatos.size()!=1)continue;Ref ref=candidatos.iterator().next();Producto prod=productos.get(ref.id());if(!productos.containsKey(ref.id())){prod=catalogo.get(ref.id());if(prod==null)prod=new ProductoDao().buscarPorId(ref.id());productos.put(ref.id(),prod);}
    if(prod==null||!prod.isActivo()||!prod.isControlaStock()||!clasificacionValida(prod)||!unidad(prod).equals(ref.unidad())||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))continue;
    String u=PresentacionPdf.normalizar(unidad(prod));if(PesoRecepcion.requiereKg(l)&&!"KG".equals(u))continue;
    l.producto=prod;l.pesoTotalReal=null;l.pesoVerificado=false;l.origenPeso="";

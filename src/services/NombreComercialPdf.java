@@ -16,7 +16,7 @@ public final class NombreComercialPdf {
     private static final Pattern PESO_ENVASE = Pattern.compile(
         "(?iu)\\s*(?:\\(\\s*)?(?:horma|pieza|barra|bast[oó]n)\\s+x\\s*\\d+(?:[.,]\\d+)?\\s*kg(?:\\s+(?:aprox\\.?|aproximado|aproximadamente))?\\s*\\)?$");
     private static final Pattern PIEZA_FINAL = Pattern.compile(
-        "(?iu)\\s*\\((?:horma|pieza|barra|bast[oó]n|peso variable)\\)$");
+        "(?iu)\\s*\\((?:horma|pieza|barra|bast[oó]n|peso variable|kg|kilos?)\\)$");
     public static String nombreKg(String texto) {
         if (texto == null) return "";
         String n=texto.strip();

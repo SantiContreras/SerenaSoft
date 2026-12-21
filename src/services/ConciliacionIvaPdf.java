@@ -28,6 +28,23 @@ public final class ConciliacionIvaPdf {
    if("GRAVADO".equals(l.condicionFiscal))tasas.add(l.alicuota.stripTrailingZeros());
   }
   BigDecimal delta=ajuste(f);
+  // Si el comprobante informa el IVA por tasa, cotejar cada grupo completo:
+  // aceptar suma de renglones, redondeo sobre base agrupada, o la suma
+  // de redondeos HALF_UP/HALF_DOWN comprobados línea por línea.
+  if(!f.ivaPorTasaPdf.isEmpty()){
+   Map<BigDecimal,BigDecimal[]> grupos=new TreeMap<>();
+   for(var l:f.lineas)if("GRAVADO".equals(l.condicionFiscal)){
+    var a=grupos.computeIfAbsent(l.alicuota.stripTrailingZeros(),k->new BigDecimal[]{BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO});
+    BigDecimal e=exacto(l);a[0]=a[0].add(e);a[1]=a[1].add(l.totalConIva.subtract(l.importe));a[2]=a[2].add(money(e,RoundingMode.HALF_UP));a[3]=a[3].add(money(e,RoundingMode.HALF_DOWN));
+   }
+   if(!grupos.keySet().equals(f.ivaPorTasaPdf.keySet()))return false;
+   BigDecimal total=BigDecimal.ZERO;
+   for(var e:grupos.entrySet()){BigDecimal informado=f.ivaPorTasaPdf.get(e.getKey());var a=e.getValue();
+    if(informado.compareTo(a[1])!=0&&informado.compareTo(money(a[0],RoundingMode.HALF_UP))!=0&&informado.compareTo(money(a[0],RoundingMode.HALF_DOWN))!=0&&informado.compareTo(a[2])!=0&&informado.compareTo(a[3])!=0)return false;
+    total=total.add(informado);
+   }
+   return total.compareTo(f.iva)==0;
+  }
   if(desviacion.compareTo(CENTAVO)>0)return false;
   if(delta.signum()==0)return true;
   return tasas.size()==1 && delta.abs().compareTo(CENTAVO)<=0 &&
