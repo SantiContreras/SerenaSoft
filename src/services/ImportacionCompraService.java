@@ -10,7 +10,7 @@ public class ImportacionCompraService {
  public static void validarIdentidades(FacturaPdf f){
  Map<Integer,FacturaPdf.Linea> vistos=new HashMap<>();
  for(var l:f.lineas){if(l.producto==null)throw new IllegalArgumentException("Falta vincular: "+l.descripcion+" ("+l.codigo+")");
- if(!IdentidadPdfService.mismaDescripcion(l.descripcion,l.producto))throw new IllegalArgumentException("Producto incompatible: "+l.descripcion+" / "+l.producto.getNombre()+". Revisá la vinculación.");
+ if(!IdentidadConfirmadaPdf.valida(l,l.producto))throw new IllegalArgumentException("Producto incompatible: "+l.descripcion+" / "+l.producto.getNombre()+". Revisá la vinculación.");
  var anterior=vistos.putIfAbsent(l.producto.getIdProducto(),l);if(anterior!=null)throw new IllegalArgumentException("Dos renglones apuntan al mismo producto: "+anterior.descripcion+" / "+l.descripcion+". Revisá ambas vinculaciones antes de continuar.");}
  }
  public long confirmar(FacturaPdf f,Proveedor p,Deposito d, Map<Integer,DecisionPrecio> precios)throws Exception{
@@ -24,7 +24,7 @@ public class ImportacionCompraService {
  if(f.descuento.signum()!=0)throw new IllegalArgumentException("Descuento global requiere distribución antes de recibir");
  validarIdentidades(f);
  BigDecimal sum=BigDecimal.ZERO,iva=BigDecimal.ZERO;Set<Integer> ids=new HashSet<>();
- for(var l:f.lineas){if(l.producto==null||l.revisarFactor||l.factor==null||l.factor.signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0||!ids.add(l.producto.getIdProducto()))throw new IllegalArgumentException("Revise artículo "+l.codigo);PesoRecepcion.verificar(l,l.producto.getUnidadVenta().getCodigo());l.factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.setScale(3,RoundingMode.UNNECESSARY);l.stock().setScale(3,RoundingMode.UNNECESSARY);if(money(money(l.costo).multiply(l.cantidad)).compareTo(l.importe)!=0)throw new IllegalArgumentException("Costo por presentación no representable: "+l.codigo);sum=sum.add(l.importe);if(f.letra.equals("A"))iva=iva.add(l.totalConIva.subtract(l.importe));}
+ for(var l:f.lineas){if(l.producto==null||l.revisarFactor||l.factor==null||l.factor.signum()<=0||l.cantidad.signum()<=0||l.importe.signum()<0||!ids.add(l.producto.getIdProducto()))throw new IllegalArgumentException("Revise artículo "+l.codigo);PesoRecepcion.verificar(l,l.producto.getUnidadVenta().getCodigo());l.factor.setScale(3,RoundingMode.UNNECESSARY);l.cantidad.setScale(3,RoundingMode.UNNECESSARY);l.stock().setScale(3,RoundingMode.UNNECESSARY);if(!RedondeoImportePdf.costoConciliado(l))throw new IllegalArgumentException("Costo por presentación no conciliado: "+l.codigo);sum=sum.add(l.importe);if(f.letra.equals("A"))iva=iva.add(l.totalConIva.subtract(l.importe));}
  if(sum.compareTo(f.subtotal)!=0||sum.add(f.iva).add(f.otrosTributos).compareTo(f.total)!=0||(f.letra.equals("A")?!ConciliacionIvaPdf.valida(f):iva.compareTo(f.iva)!=0))throw new IllegalArgumentException("Importes no conciliados");
  int usuario=SesionUsuario.getUsuarioActual().getIdUsuario(), dep=d.getIdDeposito(), prov=p.getIdProveedor();String numero=f.letra+" "+f.numero;
  progreso.actualizar("Esperando acceso a la base de datos",0,0);
@@ -39,6 +39,8 @@ public class ImportacionCompraService {
  try(var q=stmt(c,"SELECT id_detalle FROM compra_detalle_pdf_fiscal_rc56 WHERE 1=0");var r=q.executeQuery()){}catch(SQLException ex){throw new SQLException("Instale 01_RC56_trazabilidad.sql antes de confirmar",ex.getSQLState(),ex.getErrorCode());}
  try(var q=stmt(c,"SELECT id_compra FROM compra_pdf_condicion_rc56 WHERE 1=0");var r=q.executeQuery()){}catch(SQLException ex){throw new SQLException("Instale 01_RC56_trazabilidad.sql antes de confirmar",ex.getSQLState(),ex.getErrorCode());}
  Long repetida=ControlFacturaPdf.buscar(c,f,p);if(repetida!=null)throw new SQLException("Factura ya registrada: compra "+repetida);
+ try(var q=stmt(c,"SELECT id_producto FROM factura_pdf_identidad_rc57 WHERE 1=0");var rr=q.executeQuery()){}
+ if(!renombres.isEmpty())throw new SQLException("No se permite renombrar desde recepción; use Artículos.");
  RevisionCatalogoPdfService.guardar(c,cambios);
  for(var entry:renombres.entrySet()){var l=f.lineas.stream().filter(x->x.producto.getIdProducto()==entry.getKey()).findFirst().orElseThrow();String[] partes=entry.getValue().split("\u0000",2);if(partes.length!=2)throw new SQLException("Renombre no verificado");String n=partes[1];if(!IdentidadPdfService.mismaDescripcion(l.descripcion,n,l.producto.getUnidadVenta().getCodigo()))throw new SQLException("Nombre incompatible: "+n);try(var q=stmt(c,"SELECT id_producto,nombre FROM producto WHERE activo=1 ORDER BY id_producto FOR UPDATE");var rr=q.executeQuery()){while(rr.next())if(rr.getInt(1)!=entry.getKey()&&IdentidadPdfService.mismaDescripcion(n,rr.getString(2)))throw new SQLException("Ya existe otra ficha con esa identidad: "+n);}
  try(var q=stmt(c,"UPDATE producto SET nombre=?,descripcion=? WHERE id_producto=? AND activo=1 AND BINARY nombre=BINARY ?",n,n,entry.getKey(),partes[0])){if(q.executeUpdate()!=1)throw new SQLException("Ficha modificada: "+partes[0]);}}
@@ -54,6 +56,7 @@ public class ImportacionCompraService {
  if(!temporales.containsKey(l)){
  new MemoriaFacturaPdfService().configurar(c,l,l.producto,l.factor);
  if(!unidad.equalsIgnoreCase(l.producto.getUnidadVenta().getCodigo())||(!PesoRecepcion.variable(l,unidad)&&!new ProductoPresentacionDao().existeActiva(prod,l.unidad,l.factor,c)))throw new SQLException("Presentación no configurada: "+l.codigo);
+ IdentidadConfirmadaPdf.verificarYGuardar(c,prov,l,usuario);
  new MemoriaFacturaPdfService().guardar(c,f,p,l,l.producto,l.factor);
  IdentificacionComercialService.aplicar(c,l,prod,unidad,l.factor);
  }
@@ -80,6 +83,8 @@ public class ImportacionCompraService {
  progreso.actualizar("Guardando PDF y resumen fiscal",0,0);
  exec(c,"INSERT INTO compra_adjunto(id_compra,nombre_archivo,tipo_mime,contenido) VALUES(?,?,?,?)",id,f.nombreArchivo,"application/pdf",f.original);
  exec(c,"INSERT INTO compra_fiscal(id_compra,tipo_comprobante,letra,punto_venta,numero,fecha_emision,cuit_emisor,neto_gravado,importe_exento,neto_no_gravado,iva_discriminado,otros_tributos,total_comprobante,diferencia_con_compra,observaciones_fiscales) VALUES(?,'FACTURA',?,?,?,?,?,?,?,?,?,?,?,?,?)",id,f.letra,f.numero.substring(0,5),f.numero.substring(6),java.sql.Date.valueOf(f.fecha),MemoriaFacturaPdfService.cuit(f.cuit),f.netoGravado,f.exento,f.noGravado,f.iva,f.otrosTributos,f.total,f.total.subtract(sum),"PDF: crédito fiscal no computado; IVA incluido informado: "+f.ivaIncluido+(f.letra.equals("A")?"; ajuste IVA detalle: "+ConciliacionIvaPdf.ajuste(f):""));
+ var datosFiscales=DatosFiscalesInformadosPdf.leer(f);
+ exec(c,"UPDATE compra_fiscal SET cae=?,vencimiento_cae=?,percepciones_iibb=?,otros_tributos=? WHERE id_compra=?",datosFiscales.cae(),datosFiscales.vencimiento()==null?null:java.sql.Date.valueOf(datosFiscales.vencimiento()),datosFiscales.iibb(),f.otrosTributos.subtract(datosFiscales.iibb()),id);
  if(f.letra.equals("A")){Map<BigDecimal,BigDecimal[]> grupos=new TreeMap<>();for(var l:lineas){if(!l.condicionFiscal.equals("GRAVADO"))continue;var a=grupos.computeIfAbsent(l.alicuota,k->new BigDecimal[]{BigDecimal.ZERO,BigDecimal.ZERO});a[0]=a[0].add(l.importe);a[1]=a[1].add(l.totalConIva.subtract(l.importe));}if(!f.ivaPorTasaPdf.isEmpty()){for(var g:grupos.entrySet())g.getValue()[1]=f.ivaPorTasaPdf.get(g.getKey().stripTrailingZeros());}else if(grupos.size()==1)grupos.values().iterator().next()[1]=grupos.values().iterator().next()[1].add(ConciliacionIvaPdf.ajuste(f));for(var e:grupos.entrySet())exec(c,"INSERT INTO compra_fiscal_iva(id_compra,alicuota,base_imponible,importe_iva) VALUES(?,?,?,?)",id,e.getKey(),e.getValue()[0],e.getValue()[1]);}
  if(f.condicionVentaPdf!=null||f.vencimientoPagoPdf!=null)exec(c,"INSERT INTO compra_pdf_condicion_rc56(id_compra,condicion_informada,vencimiento_informado) VALUES(?,?,?)",id,f.condicionVentaPdf,f.vencimientoPagoPdf==null?null:java.sql.Date.valueOf(f.vencimientoPagoPdf));
  progreso.actualizar("Confirmando transacción; no cerrar",0,0);

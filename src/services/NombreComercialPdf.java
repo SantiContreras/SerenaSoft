@@ -31,6 +31,7 @@ public final class NombreComercialPdf {
         if (descripcion == null) return "";
         String original = descripcion.strip();
         if ("KG".equals(stock)) original = nombreKg(original);
+        if ("UN".equals(stock) && "UN".equals(PresentacionPdf.normalizar(compra)) && BigDecimal.ONE.compareTo(factor==null?BigDecimal.ZERO:factor)==0) {String limpio=original.replaceFirst("(?iu)\\s*\\(unidad(?:es)?\\)\\s*$","").strip();if(!limpio.isBlank())original=limpio;}
         if (factor == null || factor.signum() <= 0) return original;
         Matcher m = EXTERIOR.matcher(original);
         if (!m.find() || !PresentacionPdf.normalizar(m.group(1)).equals(PresentacionPdf.normalizar(compra))) return original;

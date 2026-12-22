@@ -36,7 +36,8 @@ public class MemoriaFacturaPdfService {
   Map<String,Set<Ref>> refs=new HashMap<>();Map<String,BigDecimal> anteriores=new HashMap<>();Map<Integer,Producto> productos=new HashMap<>();
   ps.setInt(1,p.getIdProveedor());try(var r=ps.executeQuery()){while(r.next()){refs.computeIfAbsent(r.getString(1),k->new HashSet<>()).add(new Ref(r.getInt(2),r.getString(3)));anteriores.put(r.getString(1)+"\u0000"+r.getString(4)+"\u0000"+r.getString(5),r.getBigDecimal(6));}}
   for(var l:f.lineas){if(l.producto!=null&&!l.revisarFactor)continue;var candidatos=refs.get(l.codigo);if(candidatos==null||candidatos.size()!=1)continue;Ref ref=candidatos.iterator().next();Producto prod=productos.get(ref.id());if(!productos.containsKey(ref.id())){prod=catalogo.get(ref.id());if(prod==null)prod=new ProductoDao().buscarPorId(ref.id());productos.put(ref.id(),prod);}
-   if(prod==null||!prod.isActivo()||!prod.isControlaStock()||!clasificacionValida(prod)||!unidad(prod).equals(ref.unidad())||!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))continue;
+   if(prod==null||!prod.isActivo()||!prod.isControlaStock()||!clasificacionValida(prod)||!unidad(prod).equals(ref.unidad()))continue;
+   if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod)){if(!recordada(cn,p,l,prod))continue;l.fichaIdentidadConfirmada=prod.getNombre();l.identidadMemorizada=true;}
    String u=PresentacionPdf.normalizar(unidad(prod));if(PesoRecepcion.requiereKg(l)&&!"KG".equals(u))continue;
    l.producto=prod;l.pesoTotalReal=null;l.pesoVerificado=false;l.origenPeso="";
    BigDecimal sugerido=PresentacionPdf.factorPara(l.unidad,l.descripcion,u);
@@ -47,11 +48,12 @@ public class MemoriaFacturaPdfService {
  }
  }
 
+ private boolean recordada(Connection c,Proveedor p,FacturaPdf.Linea l,Producto prod)throws SQLException{return IdentidadConfirmadaPdf.recordada(c,p.getIdProveedor(),l,prod);}
  public void guardar(FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{try(Connection cn=conexion.getConexion()){guardar(cn,f,p,l,prod,factor);}}
  void guardar(Connection cn,FacturaPdf f,Proveedor p,FacturaPdf.Linea l,Producto prod,BigDecimal factor)throws SQLException{
  if(!mismoProveedor(f,p))throw new IllegalArgumentException("El CUIT del proveedor debe coincidir con el PDF");
  if(l.codigo==null||l.codigo.trim().isEmpty()||l.descripcion==null||l.unidad==null)throw new IllegalArgumentException("Artículo sin identificación suficiente");
- if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod))throw new IllegalArgumentException("Identidad incompatible: "+l.descripcion+" / "+prod.getNombre());
+ if(!IdentidadPdfService.mismaDescripcion(l.descripcion,prod)&&!(IdentidadConfirmadaPdf.valida(l,prod)&&IdentidadConfirmadaPdf.recordada(cn,p.getIdProveedor(),l,prod)))throw new IllegalArgumentException("Identidad incompatible: "+l.descripcion+" / "+prod.getNombre());
  if(!valida(prod,l,factor,cn))throw new IllegalArgumentException("Configure primero una presentación activa compatible con la unidad de stock");
  boolean variable=PesoRecepcion.variable(l,unidad(prod)); if(variable)factor=BigDecimal.ONE;
  try(PreparedStatement ps=cn.prepareStatement("INSERT INTO factura_pdf_equivalencia(id_proveedor,codigo_pdf,unidad_pdf,descripcion_pdf,id_producto,factor,unidad_stock) VALUES(?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id_producto=id_producto")){

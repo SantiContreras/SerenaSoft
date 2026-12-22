@@ -23,11 +23,13 @@ final class IdentidadComercialUI {
  if(!IdentificacionComercialService.gtin(l.codigo)||!"UN".equals(un)){l.rolCodigo="REFERENCIA";marcarConfirmado(l);continue;}
  if(l.producto!=null&&l.codigo.equals(l.producto.getCodigoBarra())&&l.codigo.length()!=14){l.rolCodigo="UNIDAD";marcarConfirmado(l);continue;}
  if(l.producto!=null&&!l.confirmacionRolCodigo.isBlank()&&l.confirmacionRolCodigo.equals(firma(l))&&IdentificacionComercialService.rolPermitido(l,un,factor,l.rolCodigo)&&!(conflicto(l)&&"UNIDAD".equals(l.rolCodigo)))continue;
+ // Recompra: sin evidencia adicional no cambiar códigos de venta. Mantener referencia.
+ if(l.producto!=null&&l.producto.getIdProducto()>0){l.rolCodigo="REFERENCIA";marcarConfirmado(l);continue;}
  String propuesta=IdentificacionComercialService.sugerir(l,un);
  if(!IdentificacionComercialService.rolPermitido(l,un,factor,propuesta)||(conflicto(l)&&"UNIDAD".equals(propuesta)))propuesta="REFERENCIA";
  filas.add(l);m.addRow(new Object[]{l.codigo,l.descripcion,l.unidad,l.producto==null?"Nuevo":l.producto.getCodigoBarra(),propuesta});}
  if(filas.isEmpty())return true;
- JDialog d=new JDialog(SwingUtilities.getWindowAncestor(parent),"Serena Soft | Revisar códigos de productos",Dialog.ModalityType.APPLICATION_MODAL);
+ JDialog d=new JDialog(SwingUtilities.getWindowAncestor(parent),"Serena Soft | Revisar códigos de productos",Dialog.ModalityType.APPLICATION_MODAL);RecepcionVisual.icono(d);
  d.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
  JPanel p=new JPanel(new BorderLayout(0,10));p.setBackground(FONDO);p.setBorder(BorderFactory.createEmptyBorder(10,10,10,10));d.setContentPane(p);
  JPanel top=new JPanel();top.setLayout(new BoxLayout(top,BoxLayout.Y_AXIS));top.setBackground(AZUL);top.setBorder(BorderFactory.createEmptyBorder(14,16,14,16));

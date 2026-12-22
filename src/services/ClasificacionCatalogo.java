@@ -23,11 +23,32 @@ public final class ClasificacionCatalogo {
   String n=" "+normal(texto)+" ";var conocidas=new LinkedHashMap<String,String>();
   for(var o:opciones)if(!marcaPendiente(o.nombre())&&!normal(o.nombre()).equals("sin marca verificada"))conocidas.put(normal(o.nombre()),o.nombre());
   MARCAS_NORMALIZADAS.forEach(conocidas::putIfAbsent);
+  // "Tandilero" en salame puede ser estilo regional, no evidencia de marca.
+  if(n.contains(" salame ")&&!n.contains(" marca tandilero "))conocidas.remove("tandilero");
   var matches=conocidas.entrySet().stream().filter(e->n.contains(" "+e.getKey()+" ")||(e.getKey().equals("la serenisima")&&n.contains(" serenisima "))).map(Map.Entry::getValue).sorted(Comparator.comparingInt(String::length).reversed()).toList();
   if(matches.isEmpty())return n.contains(" serenisima ")?"La Serenísima":"";String primera=matches.get(0);return matches.stream().allMatch(x->contiene(primera,x))?primera:"";
  }
  public static boolean sinMarcaSugerida(String texto){String n=normal(texto);return n.matches("^(papa|cebolla|tomate|banana|manzana|naranja|zanahoria|lechuga|huevos)\\b.*");}
  private static final String[][] REGLAS={
+ {"Jabones para ropa","Limpieza","jabon liquido ropa","jabon liquido para ropa"},
+ {"Suavizantes","Limpieza","suavizante"},
+ {"Limpiadores de pisos","Limpieza","limpiador pisos","limpiador liquido para pisos"},
+ {"Desinfectantes","Limpieza","desinfectante aerosol","desinfectante en aerosol"},
+ {"Jabones","Higiene Personal","jabon tocador"},
+ {"Higiene bucal","Higiene Personal","crema dental"},
+ {"Iluminación","Ferretería","lampara led"},
+ {"Cintas aisladoras","Ferretería","cinta aisladora"},
+ {"Adhesivos","Ferretería","pegamento gel"},
+ {"Cerraduras","Ferretería","cerradura seguridad"},
+ {"Termos","Bazar","termo acero"},
+ {"Cubiertos","Bazar","cubiertos"},
+ {"Sartenes","Bazar","sarten"},
+ {"Baldes","Bazar","balde plastico"},
+ {"Electricidad","Ferretería","extension 5 tomas"},
+ {"Chocolates","Kiosco","chocolate block"},
+ {"Golosinas","Kiosco","oblea rellena"},
+ {"Snacks","Kiosco","chizitos"},
+
  {"Cremas","Lácteos","crema de leche"},{"Leches chocolatadas","Lácteos","leche chocolatada"},{"Ricotas","Lácteos","ricota"},{"Postres","Lácteos","postre","flan"},{"Margarinas","Lácteos","margarina"},{"Fiambres por Peso","Fiambres","paleta cocida","lomito ahumado","pechuga pavo","pechuga de pavo"},{"Carnes","Carnicería","roast beef"},
  {"Salsas de tomate","Almacén","pure de tomate","salsa de tomate","salsa fileto","salsa filetto","tomate triturado","pomarola"},{"Galletitas","Almacén","galletas"},{"Pilas","Artículos varios","baterias aa","baterias aaa"},{"Jabones","Higiene Personal","jabon neutro","jabon dove","jabon rexona","jabon corporal","jabon de tocador"},{"Shampoo","Higiene Personal","champu"},{"Rollos de cocina","Limpieza","papel cocina","papel de cocina"},{"Toallas húmedas","Higiene Personal","toallas humedas"},
  {"Rebozadores","Almacén","rebozador"},{"Premezclas","Almacén","bizcochuelo","premezcla"},{"Aceitunas","Almacén","aceitunas"},
