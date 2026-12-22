@@ -1,746 +1,113 @@
 package Paneles;
 
-import Diseños.EstiloBotones;
-import java.awt.BorderLayout;
-import java.awt.CardLayout;
-import java.awt.Color;
-import java.awt.Cursor;
-import java.awt.Dimension;
-import java.awt.Font;
-import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.SwingConstants;
+import java.awt.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+import javax.swing.*;
 import javax.swing.border.EmptyBorder;
-import Paneles.PanelConfiguracionEmpresa;
-import Paneles.PanelConfigProductos;
-import Paneles.PanelConfigUsuarios;
-import Paneles.PanelConfigComprobantes;
-import Paneles.PanelConfigMediosPago;
+import util.ConfiguracionVisual;
 
-
+/** Navegación local de configuración; cada solapa conserva su implementación. */
 public class PanelConfiguracion extends JPanel {
+    private record Seccion(String nombre,String titulo,String icono,Supplier<JPanel> crear){}
+    private final CardLayout cards=new CardLayout();
+    private final JPanel contenido=new JPanel(cards);
+    private final Map<String,Seccion> secciones=new LinkedHashMap<>();
+    private final Map<String,JButton> botones=new LinkedHashMap<>();
+    private final Map<String,JComponent> vistas=new LinkedHashMap<>();
+    private String seleccion;
 
-    //==========================================================
-    // PANELES
-    //==========================================================
-    private JPanel panelMenu;
-    private JPanel panelContenido;
-    private JPanel panelHeader;
-
-    //==========================================================
-    // CARD LAYOUT
-    //==========================================================
-    private CardLayout cardLayout;
-
-    //==========================================================
-    // BOTONES MENU
-    //==========================================================
-    private JButton btnEmpresa;
-    private JButton btnUsuarios;
-    private JButton btnSeguridad;
-    private JButton btnComprobantes;
-    private JButton btnMediosPago;
-    private JButton btnProductos;
-    private JButton btnImpresion;
-    private JButton btnBackup;
-    private JButton btnApariencia;
-    private JButton btnSistema;
-
-    //==========================================================
-    // COLORES
-    //==========================================================
-    private final Color FONDO_GENERAL
-            = new Color(245, 247, 250);
-
-    private final Color FONDO_MENU
-            = new Color(238, 242, 248);
-
-    private final Color AZUL_PRINCIPAL
-            = new Color(25, 70, 145);
-
-    private final Color AZUL_OSCURO
-            = new Color(15, 50, 110);
-
-    private final Color AZUL_HOVER
-            = new Color(220, 232, 250);
-
-    private final Color TEXTO
-            = new Color(50, 60, 75);
-
-    //==========================================================
-    // CONSTRUCTOR
-    //==========================================================
-    public PanelConfiguracion() {
-
-        inicializarComponentes();
-
-        construirLayout();
-
-        registrarPaneles();
-
-        configurarEventos();
-        
-         EstiloBotones.corregirBotones(this);
-
+    public PanelConfiguracion(){
+        secciones.put("EMPRESA",new Seccion("Empresa","EMPRESA","empresa",PanelConfiguracionEmpresa::new));
+        secciones.put("USUARIOS",new Seccion("Usuarios","USUARIOS","usuarios",PanelConfigUsuarios::new));
+        secciones.put("SEGURIDAD",new Seccion("Seguridad","SEGURIDAD DEL SISTEMA","seguridad",PanelConfigSeguridad::new));
+        secciones.put("COMPROBANTES",new Seccion("Comprobantes","COMPROBANTES · TICKETS INTERNOS","comprobantes",PanelConfigComprobantes::new));
+        secciones.put("MEDIOS_PAGO",new Seccion("Medios de pago","MEDIOS DE PAGO","pagos",PanelConfigMediosPago::new));
+        secciones.put("PRODUCTOS",new Seccion("Productos","PRODUCTOS · CONFIGURACIÓN SEGURA","productos",PanelConfigProductos::new));
+        secciones.put("IMPRESION",new Seccion("Impresión","IMPRESIÓN","impresion",PanelConfigImpresion::new));
+        secciones.put("BACKUP",new Seccion("Copias de seguridad","COPIAS DE SEGURIDAD","backup",PanelConfigBackup::new));
+        secciones.put("APARIENCIA",new Seccion("Apariencia","APARIENCIA","apariencia",PanelConfigApariencia::new));
+        secciones.put("SISTEMA",new Seccion("Sistema","SISTEMA","sistema",PanelConfigSistema::new));
+        construir();
         mostrarPanel("EMPRESA");
-
     }
+    private void construir(){
+        setLayout(new BorderLayout());setBackground(ConfiguracionVisual.BG);
+        JPanel header=new JPanel(new BorderLayout(13,0));
+        header.setBackground(new Color(212,226,239));header.setBorder(new EmptyBorder(9,20,9,20));
+        JLabel icon=new JLabel(ConfiguracionVisual.icono("sistema",30,ConfiguracionVisual.BLUE));header.add(icon,BorderLayout.WEST);
+        JPanel titulos=new JPanel();titulos.setOpaque(false);titulos.setLayout(new BoxLayout(titulos,BoxLayout.Y_AXIS));
+        JLabel titulo=new JLabel("Configuración");titulo.setFont(ConfiguracionVisual.font(Font.BOLD,25));titulo.setForeground(ConfiguracionVisual.NAVY);
+        JLabel sub=new JLabel("Administración y parámetros del sistema");sub.setFont(ConfiguracionVisual.font(Font.PLAIN,13));sub.setForeground(ConfiguracionVisual.MUTED);
+        titulos.add(titulo);titulos.add(sub);header.add(titulos,BorderLayout.CENTER);add(header,BorderLayout.NORTH);
 
-    //==========================================================
-    // INICIALIZAR
-    //==========================================================
-    private void inicializarComponentes() {
-
-        panelMenu = new JPanel();
-
-        panelContenido = new JPanel();
-
-        panelHeader = new JPanel();
-
-        cardLayout = new CardLayout();
-
-        btnEmpresa
-                = crearBotonMenu("Empresa");
-
-        btnUsuarios
-                = crearBotonMenu("Usuarios");
-
-        btnSeguridad
-                = crearBotonMenu("Seguridad");
-
-        btnComprobantes
-                = crearBotonMenu("Comprobantes");
-
-        btnMediosPago
-                = crearBotonMenu("Medios de Pago");
-
-        btnProductos
-                = crearBotonMenu("Productos");
-
-        btnImpresion
-                = crearBotonMenu("Impresión");
-
-        btnBackup
-                = crearBotonMenu("Copias de Seguridad");
-
-        btnApariencia
-                = crearBotonMenu("Apariencia");
-
-        btnSistema
-                = crearBotonMenu("Sistema");
-
+        JPanel menu=new JPanel();menu.setLayout(new BoxLayout(menu,BoxLayout.Y_AXIS));menu.setBackground(ConfiguracionVisual.NAVY);
+        menu.setBorder(new EmptyBorder(12,10,12,10));
+        grupo(menu,"COMERCIO",new String[]{"EMPRESA","USUARIOS","SEGURIDAD","COMPROBANTES","MEDIOS_PAGO","PRODUCTOS"});
+        menu.add(Box.createVerticalStrut(7));
+        grupo(menu,"EQUIPO Y SISTEMA",new String[]{"IMPRESION","BACKUP","APARIENCIA","SISTEMA"});
+        menu.add(Box.createVerticalGlue());
+        JScrollPane scroll=new JScrollPane(menu,ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(null);scroll.getViewport().setBackground(ConfiguracionVisual.NAVY);scroll.getVerticalScrollBar().setUnitIncrement(24);
+        scroll.setPreferredSize(new Dimension(226,0));add(scroll,BorderLayout.WEST);
+        contenido.setBackground(ConfiguracionVisual.BG);contenido.setBorder(new EmptyBorder(11,12,11,12));add(contenido,BorderLayout.CENTER);
     }
-
-    //==========================================================
-    // CONSTRUIR LAYOUT
-    //==========================================================
-    private void construirLayout() {
-
-        removeAll();
-
-        setLayout(new BorderLayout());
-
-        setBackground(FONDO_GENERAL);
-
-        //------------------------------------------------------
-        // HEADER
-        //------------------------------------------------------
-        panelHeader.setLayout(
-                new BoxLayout(
-                        panelHeader,
-                        BoxLayout.Y_AXIS
-                )
-        );
-
-        panelHeader.setBackground(Color.WHITE);
-
-        panelHeader.setBorder(
-                new EmptyBorder(
-                        20,
-                        25,
-                        18,
-                        25
-                )
-        );
-
-        JLabel lblTitulo
-                = new JLabel("CONFIGURACIÓN");
-
-        lblTitulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.BOLD,
-                        24
-                )
-        );
-
-        lblTitulo.setForeground(
-                AZUL_OSCURO
-        );
-
-        lblTitulo.setAlignmentX(
-                LEFT_ALIGNMENT
-        );
-
-        JLabel lblSubtitulo
-                = new JLabel(
-                        "Administración y parámetros generales del sistema"
-                );
-
-        lblSubtitulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.PLAIN,
-                        13
-                )
-        );
-
-        lblSubtitulo.setForeground(
-                new Color(105, 115, 130)
-        );
-
-        lblSubtitulo.setAlignmentX(
-                LEFT_ALIGNMENT
-        );
-
-        panelHeader.add(lblTitulo);
-
-        panelHeader.add(
-                Box.createVerticalStrut(4)
-        );
-
-        panelHeader.add(lblSubtitulo);
-
-        add(
-                panelHeader,
-                BorderLayout.NORTH
-        );
-
-        //------------------------------------------------------
-        // MENU LATERAL
-        //------------------------------------------------------
-        panelMenu.setLayout(
-                new BoxLayout(
-                        panelMenu,
-                        BoxLayout.Y_AXIS
-                )
-        );
-
-        panelMenu.setBackground(
-                FONDO_MENU
-        );
-
-        panelMenu.setPreferredSize(
-                new Dimension(230, 0)
-        );
-
-        panelMenu.setBorder(
-                new EmptyBorder(
-                        18,
-                        12,
-                        18,
-                        12
-                )
-        );
-
-        agregarBotonMenu(btnEmpresa);
-
-        agregarBotonMenu(btnUsuarios);
-
-        agregarBotonMenu(btnSeguridad);
-
-        agregarBotonMenu(btnComprobantes);
-
-        agregarBotonMenu(btnMediosPago);
-
-        agregarBotonMenu(btnProductos);
-
-        agregarBotonMenu(btnImpresion);
-
-        agregarBotonMenu(btnBackup);
-
-        agregarBotonMenu(btnApariencia);
-
-        agregarBotonMenu(btnSistema);
-
-        add(
-                panelMenu,
-                BorderLayout.WEST
-        );
-
-        //------------------------------------------------------
-        // CONTENIDO
-        //------------------------------------------------------
-        panelContenido.setLayout(
-                cardLayout
-        );
-
-        panelContenido.setBackground(
-                FONDO_GENERAL
-        );
-
-        panelContenido.setBorder(
-                new EmptyBorder(
-                        15,
-                        15,
-                        15,
-                        15
-                )
-        );
-
-        add(
-                panelContenido,
-                BorderLayout.CENTER
-        );
-
+    private void grupo(JPanel menu,String titulo,String[] keys){
+        JLabel etiqueta=new JLabel(titulo);etiqueta.setFont(ConfiguracionVisual.font(Font.BOLD,10));etiqueta.setForeground(new Color(153,183,209));etiqueta.setBorder(new EmptyBorder(3,12,4,0));etiqueta.setAlignmentX(LEFT_ALIGNMENT);
+        menu.add(etiqueta);
+        for(String k:keys){JButton b=crearBoton(k,secciones.get(k));botones.put(k,b);menu.add(b);menu.add(Box.createVerticalStrut(3));}
     }
-
-    //==========================================================
-    // REGISTRAR PANELES
-    //==========================================================
-    private void registrarPaneles() {
-
-        panelContenido.add(
-                new PanelConfiguracionEmpresa(),
-                "EMPRESA"
-        );
-
-        panelContenido.add(
-                new PanelConfigUsuarios(),
-                "USUARIOS"
-        );
-
-        panelContenido.add(
-        new PanelConfigSeguridad(),
-        "SEGURIDAD"
-);
-
-        panelContenido.add(
-                new PanelConfigComprobantes(),
-                "COMPROBANTES"
-        );
-
-        panelContenido.add(
-                new PanelConfigMediosPago(),
-                "MEDIOS_PAGO"
-        );
-
-        panelContenido.add(
-                new PanelConfigProductos(),
-                "PRODUCTOS"
-        );
-
-        panelContenido.add(
-                new PanelConfigImpresion(),
-                "IMPRESION"
-        );
-
-        panelContenido.add(
-                new PanelConfigBackup(),
-                "BACKUP"
-        );
-
-        panelContenido.add(
-                new PanelConfigApariencia(),
-                "APARIENCIA"
-        );
-
-        panelContenido.add(
-                new PanelConfigSistema(),
-                "SISTEMA"
-        );
-
-    }
-
-    //==========================================================
-    // PANEL TEMPORAL
-    //==========================================================
-    private JPanel crearPanelTemporal(
-            String titulo,
-            String descripcion) {
-
-        JPanel panel
-                = new JPanel();
-
-        panel.setLayout(
-                new BoxLayout(
-                        panel,
-                        BoxLayout.Y_AXIS
-                )
-        );
-
-        panel.setBackground(Color.WHITE);
-
-        panel.setBorder(
-                BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(
-                                new Color(220, 225, 235)
-                        ),
-                        new EmptyBorder(
-                                25,
-                                25,
-                                25,
-                                25
-                        )
-                )
-        );
-
-        JLabel lblTitulo
-                = new JLabel(titulo);
-
-        lblTitulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.BOLD,
-                        22
-                )
-        );
-
-        lblTitulo.setForeground(
-                AZUL_OSCURO
-        );
-
-        lblTitulo.setAlignmentX(
-                LEFT_ALIGNMENT
-        );
-
-        JLabel lblDescripcion
-                = new JLabel(descripcion);
-
-        lblDescripcion.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.PLAIN,
-                        14
-                )
-        );
-
-        lblDescripcion.setForeground(
-                new Color(100, 105, 115)
-        );
-
-        lblDescripcion.setAlignmentX(
-                LEFT_ALIGNMENT
-        );
-
-        panel.add(lblTitulo);
-
-        panel.add(
-                Box.createVerticalStrut(8)
-        );
-
-        panel.add(lblDescripcion);
-
-        panel.add(
-                Box.createVerticalGlue()
-        );
-
-        return panel;
-
-    }
-
-    //==========================================================
-    // CREAR BOTON MENU
-    //==========================================================
-    private JButton crearBotonMenu(
-            String texto) {
-
-        JButton boton
-                = new JButton(texto);
-
-        boton.setPreferredSize(
-                new Dimension(
-                        205,
-                        44
-                )
-        );
-
-        boton.setMaximumSize(
-                new Dimension(
-                        Integer.MAX_VALUE,
-                        44
-                )
-        );
-
-        boton.setMinimumSize(
-                new Dimension(
-                        205,
-                        44
-                )
-        );
-
-        boton.setHorizontalAlignment(
-                SwingConstants.LEFT
-        );
-
-        boton.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.PLAIN,
-                        14
-                )
-        );
-
-        boton.setForeground(
-                TEXTO
-        );
-
-        boton.setBackground(
-                FONDO_MENU
-        );
-
-        boton.setBorder(
-                new EmptyBorder(
-                        0,
-                        15,
-                        0,
-                        10
-                )
-        );
-
-        boton.setFocusPainted(false);
-
-        boton.setBorderPainted(false);
-
-        boton.setContentAreaFilled(false);
-
-        boton.setOpaque(true);
-
-        boton.setCursor(
-                new Cursor(
-                        Cursor.HAND_CURSOR
-                )
-        );
-
-        boton.addMouseListener(
-                new java.awt.event.MouseAdapter() {
-
-            @Override
-            public void mouseEntered(
-                    java.awt.event.MouseEvent e) {
-
-                if (!boton.getBackground()
-                        .equals(AZUL_PRINCIPAL)) {
-
-                    boton.setBackground(
-                            AZUL_HOVER
-                    );
-
+    private JButton crearBoton(String key,Seccion s){
+        JButton b=new JButton(s.nombre()){
+            @Override protected void paintComponent(Graphics g){
+                Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                boolean activo=key.equals(seleccion);
+                if(activo||getModel().isRollover()||hasFocus()){
+                    p.setColor(activo?new Color(34,85,133):new Color(31,60,91));p.fillRoundRect(0,0,getWidth(),getHeight(),10,10);
                 }
-
+                if(activo){p.setColor(ConfiguracionVisual.CYAN);p.fillRoundRect(0,5,4,getHeight()-10,4,4);}
+                if(hasFocus()){p.setColor(ConfiguracionVisual.CYAN);p.drawRoundRect(1,1,getWidth()-3,getHeight()-3,9,9);}
+                p.dispose();super.paintComponent(g);
             }
-
-            @Override
-            public void mouseExited(
-                    java.awt.event.MouseEvent e) {
-
-                if (!boton.getBackground()
-                        .equals(AZUL_PRINCIPAL)) {
-
-                    boton.setBackground(
-                            FONDO_MENU
-                    );
-
-                }
-
-            }
-
-        });
-
-        return boton;
-
-    }
-
-    //==========================================================
-    // AGREGAR BOTON MENU
-    //==========================================================
-    private void agregarBotonMenu(
-            JButton boton) {
-
-        panelMenu.add(boton);
-
-        panelMenu.add(
-                Box.createVerticalStrut(5)
-        );
-
-    }
-
-    //==========================================================
-    // EVENTOS
-    //==========================================================
-    private void configurarEventos() {
-
-        btnEmpresa.addActionListener(
-                e -> mostrarPanel("EMPRESA")
-        );
-
-        btnUsuarios.addActionListener(
-                e -> mostrarPanel("USUARIOS")
-        );
-
-        btnSeguridad.addActionListener(
-                e -> mostrarPanel("SEGURIDAD")
-        );
-
-        btnComprobantes.addActionListener(
-                e -> mostrarPanel("COMPROBANTES")
-        );
-
-        btnMediosPago.addActionListener(
-                e -> mostrarPanel("MEDIOS_PAGO")
-        );
-        btnProductos.addActionListener(
-                e -> mostrarPanel("PRODUCTOS")
-        );
-
-        btnImpresion.addActionListener(
-                e -> mostrarPanel("IMPRESION")
-        );
-
-        btnBackup.addActionListener(
-                e -> mostrarPanel("BACKUP")
-        );
-
-        btnApariencia.addActionListener(
-                e -> mostrarPanel("APARIENCIA")
-        );
-
-        btnSistema.addActionListener(
-                e -> mostrarPanel("SISTEMA")
-        );
-
-    }
-
-    //==========================================================
-    // MOSTRAR PANEL
-    //==========================================================
-    private void mostrarPanel(
-            String nombrePanel) {
-
-        cardLayout.show(
-                panelContenido,
-                nombrePanel
-        );
-
-        limpiarSeleccion();
-
-        switch (nombrePanel) {
-
-            case "EMPRESA":
-                marcarSeleccionado(
-                        btnEmpresa
-                );
-                break;
-
-            case "USUARIOS":
-                marcarSeleccionado(
-                        btnUsuarios
-                );
-                break;
-
-            case "SEGURIDAD":
-                marcarSeleccionado(
-                        btnSeguridad
-                );
-                break;
-
-            case "COMPROBANTES":
-                marcarSeleccionado(
-                        btnComprobantes
-                );
-                break;
-
-            case "MEDIOS_PAGO":
-                marcarSeleccionado(
-                        btnMediosPago
-                );
-                break;
-
-            case "PRODUCTOS":
-                marcarSeleccionado(
-                        btnProductos
-                );
-                break;
-
-            case "IMPRESION":
-                marcarSeleccionado(
-                        btnImpresion
-                );
-                break;
-
-            case "BACKUP":
-                marcarSeleccionado(
-                        btnBackup
-                );
-                break;
-
-            case "APARIENCIA":
-                marcarSeleccionado(
-                        btnApariencia
-                );
-                break;
-
-            case "SISTEMA":
-                marcarSeleccionado(
-                        btnSistema
-                );
-                break;
-
-        }
-
-    }
-
-    //==========================================================
-    // LIMPIAR SELECCION
-    //==========================================================
-    private void limpiarSeleccion() {
-
-        JButton[] botones = {
-            btnEmpresa,
-            btnUsuarios,
-            btnSeguridad,
-            btnComprobantes,
-            btnMediosPago,
-            btnProductos,
-            btnImpresion,
-            btnBackup,
-            btnApariencia,
-            btnSistema
-
         };
-
-        for (JButton boton : botones) {
-
-            boton.setBackground(
-                    FONDO_MENU
-            );
-
-            boton.setForeground(
-                    TEXTO
-            );
-
+        b.setIcon(ConfiguracionVisual.icono(s.icono(),19,new Color(170,206,230)));b.setIconTextGap(12);
+        b.setFont(ConfiguracionVisual.font(Font.PLAIN,13));b.setForeground(new Color(221,233,244));
+        b.setHorizontalAlignment(SwingConstants.LEFT);b.setBorder(new EmptyBorder(0,13,0,9));
+        b.setContentAreaFilled(false);b.setBorderPainted(false);b.setFocusPainted(false);b.setOpaque(false);b.setRolloverEnabled(true);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.setAlignmentX(LEFT_ALIGNMENT);
+        b.setPreferredSize(new Dimension(204,36));b.setMinimumSize(new Dimension(185,36));b.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));
+        b.addActionListener(e->mostrarPanel(key));return b;
+    }
+    private void mostrarPanel(String key){
+        Seccion s=secciones.get(key);if(s==null)return;
+        if(!vistas.containsKey(key)){
+            // Construcción bajo demanda: evita consultar diez secciones al entrar.
+            JPanel panel=s.crear().get();
+            ConfiguracionVisual.aplicar(panel,s.titulo(),s.icono());
+            JComponent vista=panel;
+            if(key.equals("EMPRESA")){
+                JScrollPane scroll=new JScrollPane(new VistaAjustable(panel));
+                scroll.setBorder(null);scroll.getViewport().setBackground(ConfiguracionVisual.BG);
+                scroll.getVerticalScrollBar().setUnitIncrement(18);
+                vista=scroll;
+            }
+            vistas.put(key,vista);contenido.add(vista,key);
         }
-
+        seleccion=key;cards.show(contenido,key);
+        botones.forEach((k,b)->{
+            boolean activo=k.equals(key);
+            b.setForeground(activo?Color.WHITE:new Color(221,233,244));b.setFont(ConfiguracionVisual.font(activo?Font.BOLD:Font.PLAIN,13));
+            b.setIcon(ConfiguracionVisual.icono(secciones.get(k).icono(),19,activo?ConfiguracionVisual.CYAN:new Color(170,206,230)));b.repaint();
+        });
+        contenido.revalidate();contenido.repaint();
     }
-
-    //==========================================================
-    // MARCAR SELECCIONADO
-    //==========================================================
-    private void marcarSeleccionado(
-            JButton boton) {
-
-        boton.setBackground(
-                AZUL_PRINCIPAL
-        );
-
-        boton.setForeground(
-                Color.WHITE
-        );
-
+    private static final class VistaAjustable extends JPanel implements Scrollable{
+        VistaAjustable(JPanel panel){super(new BorderLayout());setOpaque(false);add(panel);}
+        public Dimension getPreferredScrollableViewportSize(){return getPreferredSize();}
+        public int getScrollableUnitIncrement(Rectangle r,int o,int d){return 18;}
+        public int getScrollableBlockIncrement(Rectangle r,int o,int d){return Math.max(18,r.height-30);}
+        public boolean getScrollableTracksViewportWidth(){return getParent() instanceof JViewport v && v.getWidth()>=820;}
+        public boolean getScrollableTracksViewportHeight(){return getParent() instanceof JViewport v && v.getHeight()>=getPreferredSize().height;}
     }
-
 }

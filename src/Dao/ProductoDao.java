@@ -335,37 +335,47 @@ public class ProductoDao {
      */
     public record LecturaVenta(Producto producto, java.math.BigDecimal cantidad) {}
     public LecturaVenta resolverVentaEscaner(String codigo) throws SQLException {
-        Producto base=buscarParaEscaner(codigo);
-        try(Connection c=conexion.getConexion(); PreparedStatement q=c.prepareStatement("SELECT id_producto,factor_conversion,activo FROM producto_presentacion WHERE codigo_barra=?")){
-            q.setString(1,codigo.trim());try(ResultSet rs=q.executeQuery()){
-                if(!rs.next())return base==null?null:new LecturaVenta(base,java.math.BigDecimal.ONE);
-                if(base!=null)throw new SQLException("Código ambiguo entre envase y presentación");
-                int id=rs.getInt(1);var factor=rs.getBigDecimal(2);
-                if(!rs.getBoolean(3)||rs.next())throw new SQLException("Presentación inactiva o ambigua");
-                Producto p=buscarPorId(id);
-                if(p==null||p.isPesable()||factor==null||factor.signum()<=0||factor.stripTrailingZeros().scale()>0)throw new SQLException("Presentación no apta para venta fija; ingresar peso real o revisar catálogo");
-                return new LecturaVenta(p,factor);
+        if(codigo==null||codigo.isBlank())return null;
+        try(Connection c=conexion.getConexion()){
+            Producto base=buscarParaEscaner(c,codigo.trim());
+            int id; java.math.BigDecimal factor;
+            try(PreparedStatement q=c.prepareStatement("SELECT id_producto,factor_conversion,activo FROM producto_presentacion WHERE codigo_barra=?")){
+                q.setString(1,codigo.trim());try(ResultSet rs=q.executeQuery()){
+                    if(!rs.next())return base==null?null:new LecturaVenta(base,java.math.BigDecimal.ONE);
+                    if(base!=null)throw new SQLException("Código ambiguo entre envase y presentación");
+                    id=rs.getInt(1);factor=rs.getBigDecimal(2);
+                    if(!rs.getBoolean(3)||rs.next())throw new SQLException("Presentación inactiva o ambigua");
+                }
             }
+            Producto p=null;
+            try(PreparedStatement q=c.prepareStatement(SELECT_COMPLETO+"WHERE p.id_producto=?")){
+                q.setInt(1,id);try(ResultSet rs=q.executeQuery()){if(rs.next())p=mapearProducto(rs);}
+            }
+            if(p==null||p.isPesable()||factor==null||factor.signum()<=0||factor.stripTrailingZeros().scale()>0)throw new SQLException("Presentación no apta para venta fija; ingresar peso real o revisar catálogo");
+            return new LecturaVenta(p,factor);
         }
     }
     public Producto buscarParaEscaner(String codigoLeido) throws SQLException {
-        if (codigoLeido == null || codigoLeido.trim().isEmpty()) return null;
-        String codigo = codigoLeido.trim();
-        String sql = SELECT_COMPLETO +
-                "WHERE p.codigo_barra = ? OR p.codigo = ? OR EXISTS (SELECT 1 FROM producto_codigo_alterno a WHERE a.id_producto=p.id_producto AND a.codigo=?) ORDER BY p.id_producto";
-        try (Connection cn = conexion.getConexion();
-             PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setString(1, codigo);
-            ps.setString(2, codigo);
-            ps.setString(3, codigo);
-            try (ResultSet rs = ps.executeQuery()) {
-                Producto encontrado = null;
-                if (rs.next()) encontrado = mapearProducto(rs);
-                if (rs.next()) throw new SQLException(
-                        "Código ambiguo: coincide con más de un producto. Revisar el catálogo: " + codigo);
+        if(codigoLeido==null||codigoLeido.trim().isEmpty())return null;
+        try(Connection cn=conexion.getConexion()){return buscarParaEscaner(cn,codigoLeido.trim());}
+    }
+    private Producto buscarParaEscaner(Connection cn,String codigo) throws SQLException {
+        String sql=SELECT_COMPLETO+"WHERE p.id_producto IN (SELECT id_producto FROM producto WHERE codigo_barra=? UNION SELECT id_producto FROM producto WHERE codigo=? UNION SELECT id_producto FROM producto_codigo_alterno WHERE codigo=?) ORDER BY p.id_producto";
+        try(PreparedStatement ps=cn.prepareStatement(sql)){
+            ps.setString(1,codigo);ps.setString(2,codigo);ps.setString(3,codigo);
+            try(ResultSet rs=ps.executeQuery()){
+                Producto encontrado=rs.next()?mapearProducto(rs):null;
+                if(rs.next())throw new SQLException("Código ambiguo: coincide con más de un producto. Revisar el catálogo: "+codigo);
                 return encontrado;
             }
         }
+    }
+    public List<Producto> listarTodosEstricto(Connection cn) throws SQLException {
+        List<Producto> lista=new ArrayList<>();
+        try(PreparedStatement ps=cn.prepareStatement(SELECT_COMPLETO+"ORDER BY p.nombre");ResultSet rs=ps.executeQuery()){
+            while(rs.next())lista.add(mapearProducto(rs));
+        }
+        return lista;
     }
 
     // =========================================================

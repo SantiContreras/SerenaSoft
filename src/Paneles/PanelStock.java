@@ -202,6 +202,7 @@ public class PanelStock extends javax.swing.JPanel {
 
         construirPanel();
 
+        filtroStockTimer.setRepeats(false);
         configurarEventos();
         aplicarPermisosStock();
 
@@ -1096,39 +1097,46 @@ public class PanelStock extends javax.swing.JPanel {
 // CARGAR STOCK REAL
 //==========================================================
     private final java.util.Map<Integer,String> referenciasProveedor = new java.util.HashMap<>();
-    private void cargarStock() {
+    private boolean cargandoStock, repetirStock;
+    private final javax.swing.Timer filtroStockTimer=new javax.swing.Timer(160,e->filtrarTabla());
+    private java.util.List<String> textosStock=java.util.List.of();
+    private record DatosStock(List<StockProducto> stock,List<Deposito> depositos,
+            java.util.Map<Integer,String> refs,java.util.Map<String,Integer> ids,
+            java.util.List<Object[]> filas, java.util.List<String> textos,int total,int activos) {}
+    private DatosStock cargarStock() throws java.sql.SQLException {
         long inicio = System.nanoTime();
-        referenciasProveedor.clear();
-        try (var cn=Configuracion.conexion.getConexion(); var ps=cn.prepareStatement("SELECT id_producto,codigo_pdf FROM factura_pdf_equivalencia"); var rs=ps.executeQuery()) {
-            while(rs.next()) referenciasProveedor.merge(rs.getInt(1),rs.getString(2),(a,b)->a+" "+b);
-        } catch(java.sql.SQLException ex) { JOptionPane.showMessageDialog(this,"No se pudieron cargar referencias de proveedor: "+ex.getMessage()); }
-        idsPorCodigo.clear();
-        List<Producto> productos = productoDao.listarTodos();
-        List<Deposito> todosDepositos = new DepositoDao().listarTodos();
-        stockCargado = stockProductoDao.listarTodos(productos, todosDepositos);
-        if (productos == null) productos = java.util.Collections.emptyList();
-        if (stockCargado == null) stockCargado = java.util.Collections.emptyList();
-
+        java.util.Map<Integer,String> refs=new java.util.HashMap<>();
+        java.util.Map<String,Integer> ids=new java.util.HashMap<>();
+        List<Producto> productos; List<Deposito> todosDepositos; List<StockProducto> stock;
+        try(var cn=Configuracion.conexion.getConexion()){
+            cn.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+            cn.setAutoCommit(false);
+            try{
+                try(var ps=cn.prepareStatement("SELECT id_producto,codigo_pdf FROM factura_pdf_equivalencia");var rs=ps.executeQuery()){
+                    while(rs.next())refs.merge(rs.getInt(1),rs.getString(2),(x,y)->x+" "+y);
+                }
+                productos=productoDao.listarTodosEstricto(cn);
+                todosDepositos=new DepositoDao().listarTodosEstricto(cn);
+                stock=stockProductoDao.listarTodosEstricto(cn,productos,todosDepositos);
+                cn.commit();
+            }catch(java.sql.SQLException|RuntimeException ex){cn.rollback();throw ex;}
+        }
         java.util.List<Object[]> filasStock = new java.util.ArrayList<>();
-        java.util.Set<Integer> conStock = new java.util.HashSet<>();
-        BigDecimal valor = BigDecimal.ZERO;
         int activos = 0;
         java.util.Set<String> productosConFila = new java.util.HashSet<>();
         for (Producto p : productos) {
             if (p != null) {
-                idsPorCodigo.put(p.getCodigo(), p.getIdProducto());
+                ids.put(p.getCodigo(), p.getIdProducto());
                 if (p.isActivo()) activos++;
             }
         }
-        for (StockProducto stock : stockCargado) {
-            if (stock == null || stock.getProducto() == null) continue;
-            Producto p = stock.getProducto();
-            Deposito d = stock.getDeposito();
+        for (StockProducto st : stock) {
+            if (st == null || st.getProducto() == null) continue;
+            Producto p = st.getProducto();
+            Deposito d = st.getDeposito();
             if (d == null || !d.isActivo()) continue;
             productosConFila.add(p.getIdProducto()+":"+d.getIdDeposito());
-            BigDecimal cantidad = stock.getCantidad() == null ? BigDecimal.ZERO : stock.getCantidad();
-            if(cantidad.signum()>0) conStock.add(p.getIdProducto());
-            valor = valor.add(cantidad.multiply(p.getPrecioCompra() == null ? BigDecimal.ZERO : p.getPrecioCompra()));
+            BigDecimal cantidad = st.getCantidad() == null ? BigDecimal.ZERO : st.getCantidad();
             agregarFilaStock(filasStock, p, d == null ? "Sin depósito" : d.getNombre(), cantidad);
         }
         // Productos sin registro de stock también deben aparecer.
@@ -1138,15 +1146,17 @@ public class PanelStock extends javax.swing.JPanel {
                 if (!productosConFila.contains(p.getIdProducto()+":"+d.getIdDeposito())) agregarFilaStock(filasStock, p,d.getNombre(),BigDecimal.ZERO);
             }
         }
-        modeloStock.getDataVector().clear();
-        for (Object[] datos : filasStock) modeloStock.getDataVector().add(new java.util.Vector<>(java.util.Arrays.asList(datos)));
-        modeloStock.fireTableDataChanged();
-        lblTotalArticulos.setText(String.valueOf(productos.size()));
-        lblActivos.setText(String.valueOf(activos));
-        lblTotalStock.setText(String.valueOf(conStock.size()));
-        lblValorInventario.setText(formatearDinero(valor));
-        limpiarDetalle();
-        System.out.printf("[PERF] Stock: %d filas, %.1f ms%n", filasStock.size(), (System.nanoTime()-inicio)/1e6);
+        java.util.List<String> textos=new java.util.ArrayList<>(filasStock.size());
+        for(Object[] fila:filasStock){
+            StringBuilder contenido=new StringBuilder();
+            for(int col=0;col<=4;col++)contenido.append(fila[col]).append(' ');
+            contenido.append(fila[10]).append(' ');
+            Integer id=ids.get(String.valueOf(fila[0]));
+            if(id!=null)contenido.append(refs.getOrDefault(id,""));
+            textos.add(contenido.toString().toLowerCase(java.util.Locale.ROOT));
+        }
+        System.out.printf("[PERF] Stock: %d filas, %.1f ms%n",filasStock.size(),(System.nanoTime()-inicio)/1e6);
+        return new DatosStock(stock,todosDepositos,refs,ids,filasStock,textos,productos.size(),activos);
     }
 
     private void agregarFilaStock(java.util.List<Object[]> filasStock, Producto p, String deposito, BigDecimal cantidad) {
@@ -1303,7 +1313,7 @@ public class PanelStock extends javax.swing.JPanel {
                 .getSelectionModel()
                 .addListSelectionListener(e -> {
 
-                    if (e.getValueIsAdjusting()) {
+                    if (cargandoStock || e.getValueIsAdjusting()) {
 
                         return;
                     }
@@ -1321,7 +1331,7 @@ public class PanelStock extends javax.swing.JPanel {
             public void mouseClicked(
                     MouseEvent e) {
 
-                if (e.getClickCount() == 2
+                if (!cargandoStock && e.getClickCount() == 2
                         && tablaStock.getSelectedRow() != -1) {
 
                     abrirDetalleMovimiento();
@@ -1339,21 +1349,21 @@ public class PanelStock extends javax.swing.JPanel {
             public void insertUpdate(
                     javax.swing.event.DocumentEvent e) {
 
-                filtrarTabla();
+                filtroStockTimer.restart();
             }
 
             @Override
             public void removeUpdate(
                     javax.swing.event.DocumentEvent e) {
 
-                filtrarTabla();
+                filtroStockTimer.restart();
             }
 
             @Override
             public void changedUpdate(
                     javax.swing.event.DocumentEvent e) {
 
-                filtrarTabla();
+                filtroStockTimer.restart();
             }
         });
 
@@ -1760,6 +1770,7 @@ public class PanelStock extends javax.swing.JPanel {
 // FILTRAR TABLA
 //==========================================================
     private void filtrarTabla() {
+        if(cargandoStock)return; filtroStockTimer.stop();
         if (tablaStock.getRowSorter() == null) tablaStock.setAutoCreateRowSorter(true);
         javax.swing.table.TableRowSorter<DefaultTableModel> sorter =
             (javax.swing.table.TableRowSorter<DefaultTableModel>) tablaStock.getRowSorter();
@@ -1770,12 +1781,8 @@ public class PanelStock extends javax.swing.JPanel {
         sorter.setRowFilter(new javax.swing.RowFilter<DefaultTableModel,Integer>() {
             @Override public boolean include(Entry<? extends DefaultTableModel,? extends Integer> e) {
                 if (deposito != null && !deposito.equals(String.valueOf(e.getValue(4)))) return false;
-                StringBuilder contenido = new StringBuilder();
-                for (int col=0; col<=4; col++) contenido.append(e.getValue(col)).append(' ');
-                contenido.append(e.getValue(10)).append(' ');
-                Integer id=idsPorCodigo.get(String.valueOf(e.getValue(0)));
-                if(id!=null) contenido.append(referenciasProveedor.getOrDefault(id,""));
-                String cadena = contenido.toString().toLowerCase(java.util.Locale.ROOT);
+                if(palabras.length==0)return true;
+                String cadena=textosStock.get(e.getIdentifier());
                 for (String palabra : palabras) if (!cadena.contains(palabra)) return false;
                 return true;
             }
@@ -1783,7 +1790,7 @@ public class PanelStock extends javax.swing.JPanel {
     }
 
     private void actualizarResumenDeposito() {
-        if (stockCargado == null) return;
+        if (cargandoStock || stockCargado == null) return;
         String elegido = comboDeposito.getSelectedIndex() <= 0 ? null : (String) comboDeposito.getSelectedItem();
         java.util.Set<Integer> conStock = new java.util.HashSet<>(); BigDecimal valor = BigDecimal.ZERO;
         for (StockProducto st : stockCargado) {
@@ -1795,42 +1802,54 @@ public class PanelStock extends javax.swing.JPanel {
         }
         lblTotalStock.setText(String.valueOf(conStock.size())); lblValorInventario.setText(formatearDinero(valor));
     }
-    private void refrescarDepositos() {
+    private void refrescarDepositos(List<Deposito> depositos) {
         Object anterior=comboDeposito.getSelectedItem();
-        comboDeposito.removeAllItems(); comboDeposito.addItem("Todos los depósitos");
-        for (Deposito d:new DepositoDao().listarActivos()) comboDeposito.addItem(d.getNombre());
+        comboDeposito.removeAllItems();comboDeposito.addItem("Todos los depósitos");
+        depositos.stream().filter(Deposito::isActivo).sorted(java.util.Comparator.comparing(Deposito::isEsPrincipal).reversed().thenComparing(Deposito::getNombre)).forEach(d->comboDeposito.addItem(d.getNombre()));
         comboDeposito.setSelectedItem(anterior);
-        if(comboDeposito.getItemCount()==2) comboDeposito.setSelectedIndex(1);
-        if(comboDeposito.getSelectedIndex()<0) comboDeposito.setSelectedIndex(0);
+        if(comboDeposito.getItemCount()==2)comboDeposito.setSelectedIndex(1);
+        if(comboDeposito.getSelectedIndex()<0)comboDeposito.setSelectedIndex(0);
+    }
+    private void habilitarAccionesStock(boolean enabled){
+        tablaStock.setEnabled(enabled);
+        for(var b:new RSButtonRound[]{btnEntrada,btnSalida,btnAjuste,btnModificar,btnDarBaja,btnTransferir,btnDepositos})b.setEnabled(enabled);
     }
     private void actualizarStock() {
-        String codigoSeleccionado = null;
-        String depositoSeleccionado = null;
-        int fila = tablaStock.getSelectedRow();
-        if (fila >= 0) {
-            codigoSeleccionado = valorTabla(fila, 0);
-            depositoSeleccionado = valorTabla(fila, 4);
-        }
-        try {
-            refrescarDepositos();
-            cargarStock();
-            filtrarTabla();
-            actualizarResumenDeposito();
-            if (codigoSeleccionado != null) {
-                for (int i = 0; i < tablaStock.getRowCount(); i++) {
-                    if (codigoSeleccionado.equals(valorTabla(i, 0))
-                            && depositoSeleccionado.equals(valorTabla(i, 4))) {
-                        tablaStock.setRowSelectionInterval(i, i);
-                        tablaStock.scrollRectToVisible(tablaStock.getCellRect(i, 0, true));
-                        break;
-                    }
+        if(cargandoStock){repetirStock=true;return;}
+        int fila=tablaStock.getSelectedRow();
+        String codigoSeleccionado=fila<0?null:valorTabla(fila,0);
+        String depositoSeleccionado=fila<0?null:valorTabla(fila,4);
+        cargandoStock=true;habilitarAccionesStock(false);btnActualizar.setText("Cargando...");btnActualizar.setEnabled(false);
+        new javax.swing.SwingWorker<DatosStock,Void>(){
+            protected DatosStock doInBackground() throws Exception{return cargarStock();}
+            protected void done(){
+                try{
+                    DatosStock datos=get();
+                    tablaStock.clearSelection();
+                    // Quitar filtro antes de cambiar el vector y sus textos asociados.
+                    if(tablaStock.getRowSorter() instanceof javax.swing.table.TableRowSorter<?> sorter)sorter.setRowFilter(null);
+                    referenciasProveedor.clear();referenciasProveedor.putAll(datos.refs());
+                    idsPorCodigo.clear();idsPorCodigo.putAll(datos.ids());
+                    stockCargado=datos.stock();textosStock=datos.textos();refrescarDepositos(datos.depositos());
+                    modeloStock.getDataVector().clear();
+                    for(Object[] valores:datos.filas())modeloStock.getDataVector().add(new java.util.Vector<>(java.util.Arrays.asList(valores)));
+                    modeloStock.fireTableDataChanged();
+                    lblTotalArticulos.setText(String.valueOf(datos.total()));lblActivos.setText(String.valueOf(datos.activos()));
+                    limpiarDetalle();cargandoStock=false;filtrarTabla();actualizarResumenDeposito();
+                    if(codigoSeleccionado!=null)for(int i=0;i<tablaStock.getRowCount();i++)
+                        if(codigoSeleccionado.equals(valorTabla(i,0))&&depositoSeleccionado.equals(valorTabla(i,4))){tablaStock.setRowSelectionInterval(i,i);tablaStock.scrollRectToVisible(tablaStock.getCellRect(i,0,true));break;}
+                    habilitarAccionesStock(true);
+                }catch(Exception ex){
+                    if(tablaStock.getRowSorter() instanceof javax.swing.table.TableRowSorter<?> sorter)sorter.setRowFilter(null);
+                    tablaStock.clearSelection();modeloStock.setRowCount(0);textosStock=java.util.List.of();stockCargado=null;
+                    lblTotalArticulos.setText("—");lblActivos.setText("—");lblTotalStock.setText("—");lblValorInventario.setText("—");limpiarDetalle();
+                    if(isShowing())JOptionPane.showMessageDialog(PanelStock.this,"No se pudo actualizar el stock: "+ex.getMessage(),"Serena Soft",JOptionPane.ERROR_MESSAGE);
+                }finally{
+                    cargandoStock=false;btnActualizar.setText("ACTUALIZAR");btnActualizar.setEnabled(true);
+                    if(repetirStock){repetirStock=false;actualizarStock();}
                 }
             }
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this,
-                    "No se pudo actualizar el stock: " + ex.getMessage(),
-                    "Serena Soft", JOptionPane.ERROR_MESSAGE);
-        }
+        }.execute();
     }
 
     // Íconos vectoriales, independientes de fuentes y archivos externos.

@@ -12,21 +12,36 @@ public final class ClasificacionCatalogo {
  public static boolean clasificacionPendiente(String s){return normal(s).isEmpty()||normal(s).equals("sin clasificar");}
  public static boolean provisional(Datos d){return d==null||marcaPendiente(d.marca())||clasificacionPendiente(d.categoria())||clasificacionPendiente(d.rubro());}
 
- public static String normal(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+"," ").trim();}
+ private static final java.util.regex.Pattern ACENTOS=java.util.regex.Pattern.compile("\\p{M}"), SEPARADORES=java.util.regex.Pattern.compile("[^a-z0-9]+");
+ public static String normal(String s){return SEPARADORES.matcher(ACENTOS.matcher(Normalizer.normalize(s==null?"":s,Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT)).replaceAll(" ").trim();}
  public static boolean contiene(String texto,String palabra){return !normal(palabra).isEmpty()&&(" "+normal(texto)+" ").contains(" "+normal(palabra)+" ");}
  public static List<Opcion> opciones(String tabla)throws SQLException{validarTabla(tabla);try(Connection c=conexion.getConexion();Statement q=c.createStatement();ResultSet r=q.executeQuery("SELECT id_"+tabla+",nombre,"+(tabla.equals("categoria")?"id_rubro":"NULL")+" FROM "+tabla+" WHERE activo=1 ORDER BY nombre")){List<Opcion> a=new ArrayList<>();while(r.next())a.add(new Opcion(r.getInt(1),r.getString(2),(Integer)r.getObject(3)));return a;}}
  private static void validarTabla(String t){if(!Set.of("marca","categoria","rubro").contains(t))throw new IllegalArgumentException("Clasificación inválida");}
  private static final String[] MARCAS={"Cindor","Royal","Barraza","Nido","Danica","Dánica","Finlandia","Serenito","Milkaut","Las Dinas","Pomarola","Cada Día","Tandilero","Estancias","Mamá Cocina","Exquisita","Sugus","Nesquik","Savora","Nescafé","Nesquik","Duracell","Bic","Prestobarba","Dog Chow","Cat Chow","Colgate","Consorcio","Mortimer","Pampers","Higienol","Sussex","Siempre Libre","Plusbelle","Dove","Levex","Alicante","Quick","Blancaflor","Ledesma","Mañanita","Dos Hermanos","Sprite","Fanta","Pepsi","Celusal","Porta","Estrella","La Anónima","Arcor","Hellmann's","Knorr","La Virginia","Taragüi","Presto Pronta","Molto","Hileret","Preferido","Don Satur","La Paulina","Santa Rosa","Emperador","Tregar","Lario","Campo Austral","Calchaquí","Fox","Swift","Nucete","Sancor","Cepita","La Campagnola","Marlboro","Philip Morris","Camel","Águila","Lay's","Pehuamar","Beldent","Halls","Clipper","Prime","Coca-Cola","Manaos","Villavicencio","Gallo","Lucchetti","Bagley","Ayudín","Ala","Amanda","Tres Patitos","Playadito","Cocinero","Natura","Pureza","Matarazzo","La Serenísima","Ilolay","Tonadita","Paladini","Bocatti","Cagnoli","Paty","Skip","Sedal","Rexona","Elite","Tang"};
  private static final Map<String,String> MARCAS_NORMALIZADAS=marcasNormalizadas();
  private static Map<String,String> marcasNormalizadas(){var m=new LinkedHashMap<String,String>();for(String marca:MARCAS)m.putIfAbsent(normal(marca),marca);return Collections.unmodifiableMap(m);}
- public static String marcaSugerida(String texto,List<Opcion> opciones){
-  String n=" "+normal(texto)+" ";var conocidas=new LinkedHashMap<String,String>();
-  for(var o:opciones)if(!marcaPendiente(o.nombre())&&!normal(o.nombre()).equals("sin marca verificada"))conocidas.put(normal(o.nombre()),o.nombre());
+ private record MarcaClave(String normal,String nombre,String palabra){}
+ private static List<MarcaClave> clavesMarcas(List<Opcion> opciones){
+  var conocidas=new LinkedHashMap<String,String>();
+  for(var o:opciones){String n=normal(o.nombre());if(!n.isEmpty()&&!n.equals("sin marca")&&!n.equals(normal(MARCA_PENDIENTE))&&!n.equals("sin marca verificada"))conocidas.put(n,o.nombre());}
   MARCAS_NORMALIZADAS.forEach(conocidas::putIfAbsent);
-  // "Tandilero" en salame puede ser estilo regional, no evidencia de marca.
-  if(n.contains(" salame ")&&!n.contains(" marca tandilero "))conocidas.remove("tandilero");
-  var matches=conocidas.entrySet().stream().filter(e->n.contains(" "+e.getKey()+" ")||(e.getKey().equals("la serenisima")&&n.contains(" serenisima "))).map(Map.Entry::getValue).sorted(Comparator.comparingInt(String::length).reversed()).toList();
-  if(matches.isEmpty())return n.contains(" serenisima ")?"La Serenísima":"";String primera=matches.get(0);return matches.stream().allMatch(x->contiene(primera,x))?primera:"";
+  return conocidas.entrySet().stream().map(e->new MarcaClave(e.getKey(),e.getValue()," "+e.getKey()+" ")).sorted(Comparator.comparingInt((MarcaClave m)->m.nombre().length()).reversed()).toList();
+ }
+ private static final List<MarcaClave> CLAVES_BASE=clavesMarcas(List.of());
+ public static java.util.function.Function<String,String> sugeridorMarcas(List<Opcion> opciones){
+  List<MarcaClave> claves=opciones.isEmpty()?CLAVES_BASE:clavesMarcas(opciones);
+  return texto->buscarMarca(texto,claves);
+ }
+ public static String marcaSugerida(String texto,List<Opcion> opciones){return buscarMarca(texto,opciones.isEmpty()?CLAVES_BASE:clavesMarcas(opciones));}
+ private static String buscarMarca(String texto,List<MarcaClave> claves){
+  String n=" "+normal(texto)+" ";boolean excluir=n.contains(" salame ")&&!n.contains(" marca tandilero ");
+  MarcaClave primera=null;
+  for(var m:claves){
+   if(excluir&&m.normal().equals("tandilero"))continue;
+   if(!n.contains(m.palabra())&&!(m.normal().equals("la serenisima")&&n.contains(" serenisima ")))continue;
+   if(primera==null)primera=m;else if(!primera.palabra().contains(m.palabra()))return "";
+  }
+  return primera==null?(n.contains(" serenisima ")?"La Serenísima":""):primera.nombre();
  }
  public static boolean sinMarcaSugerida(String texto){String n=normal(texto);return n.matches("^(papa|cebolla|tomate|banana|manzana|naranja|zanahoria|lechuga|huevos)\\b.*");}
  private static final String[][] REGLAS={
@@ -62,7 +77,7 @@ public final class ClasificacionCatalogo {
  {"Snacks","Kiosco","papas fritas","palitos salados"},{"Verduras","Frutas y verduras","papa","cebolla","tomate","zanahoria","lechuga"},{"Frutas","Frutas y verduras","banana","manzana","naranja"},{"Huevos","Almacén","huevos"},{"Golosinas","Kiosco","caramelos","chicles","alfajor","turron"},{"Cigarrillos","Kiosco","cigarrillos"},{"Snacks","Kiosco","papas fritas","palitos salados"},{"Encendedores","Kiosco","encendedor"},{"Velas","Almacén","velas"},{"Fósforos","Almacén","fosforos"},{"Lavandinas","Limpieza","lavandina"},{"Detergentes","Limpieza","detergente"},{"Shampoo","Higiene Personal","shampoo"},{"Desodorantes","Higiene Personal","desodorante"},{"Preservativos","Higiene Personal","preservativos"}};
  private static final String[][] REGLAS_N=Arrays.stream(REGLAS).map(r->Arrays.stream(r).map(ClasificacionCatalogo::normal).toArray(String[]::new)).toArray(String[][]::new);
  public static String categoriaSugerida(String texto){String n=normal(texto);if(n.startsWith("naranja "))return "Frutas";String frase=" "+n+" ";for(int j=0;j<REGLAS_N.length;j++)for(int i=2;i<REGLAS_N[j].length;i++)if(frase.contains(" "+REGLAS_N[j][i]+" "))return REGLAS[j][0];return "Sin clasificar";}
- public static String rubroSugerido(String cat){for(String[] r:REGLAS)if(normal(r[0]).equals(normal(cat)))return r[1];return "";}
+ public static String rubroSugerido(String cat){String n=normal(cat);for(int i=0;i<REGLAS.length;i++)if(REGLAS_N[i][0].equals(n))return REGLAS[i][1];return "";}
  private static Integer resolver(Connection c,String tabla,String nombre,Integer rubro)throws SQLException{validarTabla(tabla);if(nombre==null||nombre.isBlank())return null;nombre=nombre.trim();if(nombre.length()>100)throw new IllegalArgumentException("Nombre de clasificación demasiado largo");String extra=tabla.equals("categoria")?",id_rubro":"";try(PreparedStatement q=c.prepareStatement("INSERT INTO "+tabla+"(nombre,activo"+extra+") VALUES(?,1"+(extra.isEmpty()?"":",?")+") ON DUPLICATE KEY UPDATE nombre=nombre")){q.setString(1,nombre);if(!extra.isEmpty())q.setObject(2,rubro);q.executeUpdate();}try(PreparedStatement q=c.prepareStatement("SELECT id_"+tabla+",activo"+extra+" FROM "+tabla+" WHERE nombre=? FOR UPDATE")){q.setString(1,nombre);try(ResultSet r=q.executeQuery()){if(!r.next()||!r.getBoolean(2))throw new IllegalArgumentException("Clasificación inactiva: "+nombre);if(!extra.isEmpty()&&!Objects.equals(r.getObject(3),rubro))throw new IllegalArgumentException("La categoría "+nombre+" pertenece a otro rubro");return r.getInt(1);}}}
  public static Ids guardar(Connection c,Datos d)throws SQLException{if(d==null||d.marca().isBlank()||d.categoria().isBlank()||d.rubro().isBlank())throw new IllegalArgumentException("Clasificación incompleta");Integer rubro=resolver(c,"rubro",d.rubro(),null);if(!d.categoria().isBlank()&&rubro==null)throw new IllegalArgumentException("Seleccione rubro para la categoría");return new Ids(resolver(c,"marca",normal(d.marca()).equals("sin marca")?MARCA_PENDIENTE:d.marca(),null),resolver(c,"categoria",d.categoria(),rubro),rubro);}
 }

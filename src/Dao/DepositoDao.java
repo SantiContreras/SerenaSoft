@@ -442,6 +442,14 @@ public class DepositoDao {
     // LISTAR TODOS
     // =========================================================
 
+    public List<Deposito> listarTodosEstricto(Connection cn) throws SQLException {
+        List<Deposito> lista=new ArrayList<>();
+        try(PreparedStatement ps=cn.prepareStatement("SELECT * FROM deposito ORDER BY nombre");ResultSet rs=ps.executeQuery()){
+            while(rs.next())lista.add(mapearDeposito(rs));
+        }
+        return lista;
+    }
+
     public List<Deposito> listarTodos() {
 
         List<Deposito> lista =

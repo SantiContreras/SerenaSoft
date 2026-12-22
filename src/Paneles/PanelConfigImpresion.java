@@ -25,7 +25,7 @@ public class PanelConfigImpresion extends JPanel {
     private final JButton restaurar = boton("Restaurar guardado", new Color(91,104,123));
     public PanelConfigImpresion() {
         setLayout(new BorderLayout(0,12)); setBackground(Color.WHITE); setBorder(new EmptyBorder(22,28,18,28));
-        JLabel titulo = new JLabel("IMPRESION"); titulo.setFont(new Font("Segoe UI",Font.BOLD,22)); titulo.setForeground(azul);
+        JLabel titulo = new JLabel("IMPRESIÓN"); titulo.setFont(new Font("Segoe UI",Font.BOLD,22)); titulo.setForeground(azul);
         JLabel subtitulo = new JLabel("Preferencias locales del equipo. Los tickets de venta actuales no se alteran.");
         subtitulo.setForeground(new Color(100,110,125));
         JPanel cabecera = new JPanel(new GridLayout(2,1,0,4)); cabecera.setOpaque(false); cabecera.add(titulo);cabecera.add(subtitulo);

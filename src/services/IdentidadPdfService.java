@@ -3,14 +3,18 @@ import java.sql.*;
 import java.util.*;
 import java.text.Normalizer;
 public final class IdentidadPdfService {
+ private static final java.util.regex.Pattern EMBALAJE_FINAL=java.util.regex.Pattern.compile("(?iu)\\s*\\((?:pack|caja|bulto|paquete|bandeja|cart[oó]n|display|disp|bl[ií]ster|caj[oó]n|jaula)\\s*x\\s*\\d+\\s*(?:paquetes|unidades|maples)?\\s*\\)\\s*$");
+ private static final java.util.regex.Pattern UNIDAD_FINAL=java.util.regex.Pattern.compile("(?iu)\\s*\\(unidad(?:es)?\\)\\s*$");
+ private static final java.util.regex.Pattern VARIEDAD=java.util.regex.Pattern.compile("\\bvariedad (\\d+)\\b");
+ private static final java.util.regex.Pattern MEDIDA=java.util.regex.Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s*(kg|ml|gr|g|l)\\b");
  public record Candidato(int id,String codigo,String nombre,boolean activo,String motivo){}
- public static String normalizar(String s){return Normalizer.normalize(s==null?"":s,Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+"," ").trim();}
+ public static String normalizar(String s){return ClasificacionCatalogo.normal(s);}
  static String identidad(String s){return normalizar((s==null?"":s).replaceAll("(?iu)\\b(?:pack|caja|bulto|bolsa|paquete|bandeja|caj[oó]n|jaula|display)\\s*x\\s*\\d+\\b", " ").replaceAll("(?iu)(\\d+(?:[.,]\\d+)?)\\s*(kg|ml|gr|g|l)\\b", " "));}
  static Set<String> palabras(String s){Set<String> r=new HashSet<>(Arrays.asList(identidad(s).split(" ")));r.removeIf(x->x.length()<3||x.matches(".*\\d.*")||Set.of("pack","caja","bulto","bolsa","paquete","unidad","tradicional","producto","botella","lata","clasica","clasico","original","sabor","con","sin","para","tipo").contains(x));return r;}
- static String medida(String s){var m=java.util.regex.Pattern.compile("(?i)(\\d+(?:[.,]\\d+)?)\\s*(kg|ml|gr|g|l)\\b").matcher(s==null?"":s);if(!m.find())return "";var v=new java.math.BigDecimal(m.group(1).replace(',','.'));String u=m.group(2).toLowerCase(Locale.ROOT);if(u.equals("kg")||u.equals("l"))v=v.multiply(java.math.BigDecimal.valueOf(1000));return (u.equals("l")||u.equals("ml")?"ml":"g")+v.stripTrailingZeros().toPlainString();}
+ static String medida(String s){var m=MEDIDA.matcher(s==null?"":s);if(!m.find())return "";var v=new java.math.BigDecimal(m.group(1).replace(',','.'));String u=m.group(2).toLowerCase(Locale.ROOT);if(u.equals("kg")||u.equals("l"))v=v.multiply(java.math.BigDecimal.valueOf(1000));return (u.equals("l")||u.equals("ml")?"ml":"g")+v.stripTrailingZeros().toPlainString();}
  private record Perfil(String clave,String nombre,String medida,String marca,String variedad,Set<String> palabras){}
- private static Perfil perfil(String nombre){String n=normalizar(nombre);var v=java.util.regex.Pattern.compile("\\bvariedad (\\d+)\\b").matcher(n);return new Perfil(claveComercial(nombre),n,medida(nombre),ClasificacionCatalogo.marcaSugerida(nombre,List.of()),v.find()?v.group(1):"",Set.of());}
- private static String sinEmbalajeExterior(String s){String n=s==null?"":s;return n.replaceFirst("(?iu)\\s*\\(unidad(?:es)?\\)\\s*$","").replaceAll("(?iu)\\s*\\((?:pack|caja|bulto|paquete|bandeja|cart[oó]n|display|disp|bl[ií]ster|caj[oó]n|jaula)\\s*x\\s*\\d+\\s*(?:paquetes|unidades|maples)?\\s*\\)\\s*$", "");}
+ private static Perfil perfil(String nombre){String n=normalizar(nombre);var v=VARIEDAD.matcher(n);return new Perfil(claveComercial(nombre),n,medida(nombre),ClasificacionCatalogo.marcaSugerida(nombre,List.of()),v.find()?v.group(1):"",Set.of());}
+ private static String sinEmbalajeExterior(String s){return EMBALAJE_FINAL.matcher(UNIDAD_FINAL.matcher(s==null?"":s).replaceFirst("")).replaceAll("");}
  public static String claveComercial(String s){return normalizar(sinEmbalajeExterior(s).replaceAll("(?<=\\d),(?=\\d)", "."));}
  public static String claveComercial(String s,String stock){
   return claveComercial("KG".equalsIgnoreCase(stock)?NombreComercialPdf.nombreKg(sinEmbalajeExterior(s)).replaceFirst("(?iu)\\s+x\\s*kg$",""):s);

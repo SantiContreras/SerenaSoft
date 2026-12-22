@@ -18,16 +18,16 @@ public class PanelConfigSeguridad extends JPanel {
  public PanelConfigSeguridad(){
   setLayout(new BorderLayout());setBackground(BG);
   JPanel body=new JPanel();body.setOpaque(false);body.setLayout(new BoxLayout(body,BoxLayout.Y_AXIS));body.setBorder(new EmptyBorder(14,18,14,18));
-  JPanel title=new JPanel(new BorderLayout());title.setOpaque(false);
+  JPanel title=new JPanel(new BorderLayout());title.setOpaque(false);title.setAlignmentX(LEFT_ALIGNMENT);
   JLabel h=new JLabel("SEGURIDAD DEL SISTEMA");h.setFont(new Font("Segoe UI",Font.BOLD,22));h.setForeground(NAVY);
   JLabel sub=new JLabel("Políticas de acceso y contraseñas aplicadas a todos los usuarios");sub.setForeground(new Color(92,107,128));
   JPanel ht=new JPanel();ht.setOpaque(false);ht.setLayout(new BoxLayout(ht,BoxLayout.Y_AXIS));ht.add(h);ht.add(Box.createVerticalStrut(4));ht.add(sub);title.add(ht);body.add(title);body.add(Box.createVerticalStrut(15));
-  JPanel acceso=section("01  ACCESO Y BLOQUEO","Protección frente a contraseñas incorrectas");
+  JPanel acceso=section("ACCESO Y BLOQUEO","Protección frente a contraseñas incorrectas");
   acceso.add(line(bloqueo));acceso.add(line(new JLabel("Intentos permitidos"),intentos,new JLabel("Minutos de bloqueo"),minutos));body.add(acceso);body.add(Box.createVerticalStrut(12));
-  JPanel claves=section("02  CONTRASEÑAS","Requisitos para crear o restablecer contraseñas");
+  JPanel claves=section("CONTRASEÑAS","Requisitos para crear o restablecer contraseñas");
   claves.add(line(new JLabel("Longitud mínima"),longitud));
   claves.add(line(mayus,minus));claves.add(line(numero,especial));body.add(claves);body.add(Box.createVerticalStrut(12));
-  JPanel nota=section("03  PROTECCIONES ADICIONALES","Funciones planificadas para la siguiente etapa técnica");
+  JPanel nota=section("PROTECCIONES ADICIONALES","Funciones planificadas para la siguiente etapa técnica");
   JLabel l=new JLabel("Auditoría detallada, vencimiento de claves y sesiones concurrentes requieren servicios propios.");l.setForeground(new Color(93,103,117));l.setFont(new Font("Segoe UI",Font.PLAIN,12));nota.add(line(l));body.add(nota);body.add(Box.createVerticalStrut(10));
   estado.setForeground(new Color(95,108,126));body.add(estado);
   JScrollPane scroll=new JScrollPane(body);scroll.setBorder(null);scroll.getVerticalScrollBar().setUnitIncrement(18);scroll.getViewport().setBackground(BG);add(scroll,BorderLayout.CENTER);

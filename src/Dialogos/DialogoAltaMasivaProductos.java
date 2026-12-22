@@ -30,11 +30,12 @@ public final class DialogoAltaMasivaProductos extends JDialog {
  public record Preparacion(List<FacturaPdf.Linea> filas,List<TipoIva> ivas,List<ClasificacionCatalogo.Opcion> marcas,List<ClasificacionCatalogo.Opcion> cats,List<ClasificacionCatalogo.Opcion> rubros,List<Object[]> datos){}
  public static Preparacion preparar(FacturaPdf factura,List<FacturaPdf.Linea> filas)throws java.sql.SQLException{
   var ivas=new TipoIvaDao().listarActivos();var marcas=ClasificacionCatalogo.opciones("marca");var cats=ClasificacionCatalogo.opciones("categoria");var rubros=ClasificacionCatalogo.opciones("rubro");
+  var sugerirMarca=ClasificacionCatalogo.sugeridorMarcas(marcas);
   List<Object[]> datos=new ArrayList<>();
   for(var l:filas){
    var p=PresentacionPdf.detectar(l.unidad,l.descripcion);
    String n=NombreComercialPdf.sugerir(l.descripcion,l.unidad,p.unidad(),p.factor());
-   String marca=ClasificacionCatalogoUI.canon(ClasificacionCatalogo.marcaSugerida(l.descripcion,marcas),marcas);
+   String marca=ClasificacionCatalogoUI.canon(sugerirMarca.apply(l.descripcion),marcas);
    String cat=ClasificacionCatalogoUI.canon(ClasificacionCatalogo.categoriaSugerida(n),cats),rub=ClasificacionCatalogoUI.rubro(cat,cats,rubros);
    String rol=IdentificacionComercialService.sugerir(l,p.unidad());if(l.producto==null&&!"UN".equals(l.unidad))rol="REFERENCIA";
    if(!IdentificacionComercialService.rolPermitido(l,p.unidad(),p.factor(),rol))rol="REFERENCIA";
@@ -46,7 +47,7 @@ public final class DialogoAltaMasivaProductos extends JDialog {
  public DialogoAltaMasivaProductos(Window owner,Preparacion preparado){
   super(owner,"Serena Soft | Revisar productos",ModalityType.APPLICATION_MODAL);RecepcionVisual.icono(this);
   retrasarResumen.setRepeats(false);filas=preparado.filas();ivas=preparado.ivas();marcas=preparado.marcas();cats=preparado.cats();rubros=preparado.rubros();
-  for(Object[] datos:preparado.datos())m.addRow(datos);
+  for(Object[] datos:preparado.datos())m.getDataVector().add(new java.util.Vector<>(java.util.Arrays.asList(datos)));m.fireTableDataChanged();
   configurar(cantidades,new int[]{SEL,NAME,BUY,UNIT,REF,FACTOR,IN,IVA_COMPRA,IVA,STATUS,COST,PRICE,SOURCE,MODE,CHECK},new int[]{44,185,73,54,85,90,80,85,90,132,85,85,110,90,65});
   configurar(catalogo,new int[]{SEL,COD,NAME,BRAND,CAT,RUB,ROLE,STATUS},new int[]{45,125,260,120,115,110,150,130});
   editor(cantidades,UNIT,new String[]{"UN","KG"},false);editor(cantidades,SOURCE,PesoRecepcion.ORIGENES,false);editor(cantidades,MODE,new String[]{"Por envase","Peso total"},false);

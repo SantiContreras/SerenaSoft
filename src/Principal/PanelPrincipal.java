@@ -80,6 +80,7 @@ public class PanelPrincipal extends javax.swing.JFrame {
         util.PremiumUI.instalar();
 
         initComponents();
+        setIconImages(util.ConfiguracionVisual.iconosVentana());
 
         this.usuarioLogueado = usuario;
 

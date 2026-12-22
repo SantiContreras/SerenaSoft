@@ -144,6 +144,7 @@ public class Login extends JFrame {
                 "Serena Soft - Iniciar Sesión"
         );
 
+        setIconImages(util.ConfiguracionVisual.iconosVentana());
         setDefaultCloseOperation(
                 JFrame.EXIT_ON_CLOSE
         );
@@ -416,9 +417,9 @@ public class Login extends JFrame {
 
         c.insets
                 = new Insets(
-                        30,
+                        22,
                         45,
-                        12,
+                        8,
                         45
                 );
 
@@ -618,191 +619,25 @@ public class Login extends JFrame {
     // TARJETA SUPERIOR SERENA SOFT
     //==========================================================
     private JPanel crearTarjetaMarca() {
+        PanelRedondeado tarjeta = new PanelRedondeado(22, new Color(5, 26, 58, 235));
+        tarjeta.setLayout(new BorderLayout(0, 4));
+        tarjeta.setBorder(new EmptyBorder(10, 13, 10, 13));
+        tarjeta.setPreferredSize(new Dimension(380, 124));
 
-        PanelRedondeado tarjeta
-                = new PanelRedondeado(
-                        22,
-                        new Color(
-                                5,
-                                45,
-                                105,
-                                220
-                        )
-                );
-
-        tarjeta.setLayout(
-                new BorderLayout(
-                        16,
-                        0
-                )
-        );
-
-        tarjeta.setBorder(
-                new EmptyBorder(
-                        14,
-                        14,
-                        14,
-                        22
-                )
-        );
-
-        tarjeta.setPreferredSize(
-                new Dimension(
-                        380,
-                        100
-                )
-        );
-
-        //======================================================
-        // ICONO
-        //======================================================
-        JLabel icono
-                = new JLabel();
-
-        icono.setHorizontalAlignment(
-                SwingConstants.CENTER
-        );
-
-        icono.setVerticalAlignment(
-                SwingConstants.CENTER
-        );
-
-        icono.setPreferredSize(
-                new Dimension(
-                        70,
-                        70
-                )
-        );
-
-        icono.setOpaque(
-                true
-        );
-
-        icono.setBackground(
-                new Color(
-                        25,
-                        95,
-                        210
-                )
-        );
-
-        ImageIcon img
-                = cargarIcono(
-                        "/img/logo4.png",
-                        42,
-                        42
-                );
-
-        if (img != null) {
-
-            icono.setIcon(
-                    img
-            );
-
+        JLabel marca = new JLabel();
+        marca.setHorizontalAlignment(SwingConstants.CENTER);
+        marca.setVerticalAlignment(SwingConstants.CENTER);
+        // Proporción original: se adapta al espacio sin recortar ni deformar el logo.
+        ImageIcon imagen = cargarLogoMarca();
+        if (imagen != null) {
+            marca.setIcon(imagen);
+            marca.getAccessibleContext().setAccessibleName("Serena Soft - Desarrollo de Software");
         } else {
-
-            icono.setText(
-                    "S"
-            );
-
-            icono.setForeground(
-                    Color.WHITE
-            );
-
-            icono.setFont(
-                    new Font(
-                            "Segoe UI",
-                            Font.BOLD,
-                            32
-                    )
-            );
+            marca.setText("SERENA SOFT");
+            marca.setFont(new Font("Segoe UI", Font.BOLD, 25));
+            marca.setForeground(Color.WHITE);
         }
-
-        //======================================================
-        // TEXTOS
-        //======================================================
-        JPanel textos
-                = new JPanel();
-
-        textos.setOpaque(
-                false
-        );
-
-        textos.setLayout(
-                new BoxLayout(
-                        textos,
-                        BoxLayout.Y_AXIS
-                )
-        );
-
-        JLabel titulo
-                = new JLabel(
-                        "SERENA SOFT"
-                );
-
-        titulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.BOLD,
-                        27
-                )
-        );
-
-        titulo.setForeground(
-                Color.WHITE
-        );
-
-        JLabel subtitulo
-                = new JLabel(
-                        "Gestión Comercial"
-                );
-
-        subtitulo.setFont(
-                new Font(
-                        "Segoe UI",
-                        Font.PLAIN,
-                        15
-                )
-        );
-
-        subtitulo.setForeground(
-                new Color(
-                        185,
-                        205,
-                        235
-                )
-        );
-
-        textos.add(
-                Box.createVerticalGlue()
-        );
-
-        textos.add(
-                titulo
-        );
-
-        textos.add(
-                Box.createVerticalStrut(2)
-        );
-
-        textos.add(
-                subtitulo
-        );
-
-        textos.add(
-                Box.createVerticalGlue()
-        );
-
-        tarjeta.add(
-                icono,
-                BorderLayout.WEST
-        );
-
-        tarjeta.add(
-                textos,
-                BorderLayout.CENTER
-        );
-
+        tarjeta.add(marca, BorderLayout.CENTER);
         return tarjeta;
     }
 
@@ -1594,6 +1429,17 @@ public class Login extends JFrame {
     //==========================================================
     // CARGAR ICONO
     //==========================================================
+    private ImageIcon cargarLogoMarca() {
+        URL recurso = getClass().getResource("/img/serena_soft_marca.png");
+        if (recurso == null) return null;
+        ImageIcon original = new ImageIcon(recurso);
+        if (original.getIconWidth() <= 0 || original.getIconHeight() <= 0) return null;
+        double escala = Math.min(348.0 / original.getIconWidth(), 100.0 / original.getIconHeight());
+        return new ImageIcon(original.getImage().getScaledInstance(
+                Math.max(1, (int)Math.round(original.getIconWidth()*escala)),
+                Math.max(1, (int)Math.round(original.getIconHeight()*escala)), Image.SCALE_SMOOTH));
+    }
+
     private ImageIcon cargarIcono(
             String ruta,
             int ancho,

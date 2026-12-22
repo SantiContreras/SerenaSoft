@@ -346,21 +346,21 @@ public class PanelConfigApariencia extends JPanel {
     panelGeneral.setPreferredSize(
             new Dimension(
                     800,
-                    120
+                    145
             )
     );
 
     panelGeneral.setMinimumSize(
             new Dimension(
                     600,
-                    120
+                    145
             )
     );
 
     panelGeneral.setMaximumSize(
             new Dimension(
                     Integer.MAX_VALUE,
-                    120
+                    145
             )
     );
 
@@ -378,21 +378,21 @@ public class PanelConfigApariencia extends JPanel {
     panelOpciones.setPreferredSize(
             new Dimension(
                     800,
-                    115
+                    160
             )
     );
 
     panelOpciones.setMinimumSize(
             new Dimension(
                     600,
-                    115
+                    160
             )
     );
 
     panelOpciones.setMaximumSize(
             new Dimension(
                     Integer.MAX_VALUE,
-                    115
+                    160
             )
     );
 
@@ -410,21 +410,21 @@ public class PanelConfigApariencia extends JPanel {
     panelPreview.setPreferredSize(
             new Dimension(
                     800,
-                    120
+                    150
             )
     );
 
     panelPreview.setMinimumSize(
             new Dimension(
                     600,
-                    120
+                    150
             )
     );
 
     panelPreview.setMaximumSize(
             new Dimension(
                     Integer.MAX_VALUE,
-                    120
+                    150
             )
     );
 
@@ -461,10 +461,11 @@ public class PanelConfigApariencia extends JPanel {
     //==========================================================
     // AGREGAMOS CONTENIDO CENTRAL
     //==========================================================
-    contenedor.add(
-            centro,
-            BorderLayout.CENTER
-    );
+    javax.swing.JScrollPane scrollCentro = new javax.swing.JScrollPane(centro);
+    scrollCentro.setBorder(null);
+    scrollCentro.getVerticalScrollBar().setUnitIncrement(18);
+    scrollCentro.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+    contenedor.add(scrollCentro, BorderLayout.CENTER);
 
 
     //==========================================================
@@ -714,6 +715,7 @@ public class PanelConfigApariencia extends JPanel {
                 )
         );
 
+        panelVistaPrevia.putClientProperty("serena.preview", true);
         panelVistaPrevia.setPreferredSize(
                 new Dimension(
                         700,

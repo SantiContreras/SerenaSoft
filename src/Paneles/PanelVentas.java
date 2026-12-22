@@ -73,9 +73,11 @@ public class PanelVentas extends javax.swing.JPanel {
         if(carrito.isEmpty()){promocionesCargadas=true;return dinero(total);}
         // El servidor es la fuente definitiva; si falla la consulta, no habilitar cobros.
         try(java.sql.Connection c=Configuracion.conexion.getConexion()) {
+            var ids=carrito.values().stream().filter(l->!l.producto.isPesable()&&l.cantidad.stripTrailingZeros().scale()<=0).map(l->l.producto.getIdProducto()).toList();
+            var vigentes=services.PromocionService.vigentes(c,ids);
             for(LineaCarrito l:carrito.values()) {
                 if(!l.producto.isPesable() && l.cantidad.stripTrailingZeros().scale()<=0 &&
-                        services.PromocionService.tieneDosPorUno(c,l.producto.getIdProducto())) {
+                        vigentes.contains(l.producto.getIdProducto())) {
                     productosPromocionados.add(l.producto.getIdProducto());
                     total=total.add(services.PromocionService.descuentoDosPorUno(
                         l.producto.getPrecioVenta(),l.cantidad));
@@ -514,14 +516,16 @@ public class PanelVentas extends javax.swing.JPanel {
         depositoVenta.setEnabled(libre);
         if(recargarDepositos!=null) recargarDepositos.setEnabled(libre);
         if(tabla==null)return;
-        DefaultTableModel m=(DefaultTableModel)tabla.getModel();m.setRowCount(0);
+        DefaultTableModel m=(DefaultTableModel)tabla.getModel();
+        java.util.List<java.util.Vector<Object>> filasCarrito=new java.util.ArrayList<>();
         descuentoPromociones=descuentoPromoCarrito();
         for(LineaCarrito l:carrito.values()){
             String nombre=l.producto.getNombre();
             if(productosPromocionados.contains(l.producto.getIdProducto())) nombre += "  [PROMO 2x1]";
-            m.addRow(new Object[]{l.producto.getIdProducto(),nombre,l.cantidad,
-                dinero(l.producto.getPrecioVenta()),dinero(l.producto.getPrecioVenta().multiply(l.cantidad))});
+            filasCarrito.add(new java.util.Vector<>(java.util.Arrays.asList(l.producto.getIdProducto(),nombre,l.cantidad,
+                dinero(l.producto.getPrecioVenta()),dinero(l.producto.getPrecioVenta().multiply(l.cantidad)))));
         }
+        m.getDataVector().clear();m.getDataVector().addAll(filasCarrito);m.fireTableDataChanged();
         if(lblTotalVentaReal!=null)lblTotalVentaReal.setText(formatoPeso(totalVentaActual()));
         if(lblSubtotalVentaReal!=null)lblSubtotalVentaReal.setText(formatoPeso(subtotalCarrito()));
         if(lblDescuentoVentaReal!=null) {

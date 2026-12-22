@@ -244,13 +244,16 @@ public class StockProductoDao {
 
     // Catálogos de esta carga, nunca cacheados entre operaciones.
     public List<StockProducto> listarTodos(List<Producto> productos, List<Deposito> depositos) {
+        try(Connection cn=conexion.getConexion()){return listarTodosEstricto(cn,productos,depositos);}
+        catch(SQLException e){throw new IllegalStateException("No se pudo consultar stock",e);}
+    }
+    public List<StockProducto> listarTodosEstricto(Connection cn,List<Producto> productos,List<Deposito> depositos) throws SQLException {
         java.util.Map<Integer,Producto> porProducto = new java.util.HashMap<>();
         java.util.Map<Integer,Deposito> porDeposito = new java.util.HashMap<>();
         for (Producto p : productos) porProducto.put(p.getIdProducto(), p);
         for (Deposito d : depositos) porDeposito.put(d.getIdDeposito(), d);
         List<StockProducto> lista = new ArrayList<>();
-        try (Connection cn = conexion.getConexion();
-             PreparedStatement ps = cn.prepareStatement("SELECT * FROM stock_producto ORDER BY id_producto,id_deposito");
+        try (PreparedStatement ps = cn.prepareStatement("SELECT * FROM stock_producto ORDER BY id_producto,id_deposito");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 Producto p = porProducto.get(rs.getInt("id_producto"));
@@ -259,7 +262,7 @@ public class StockProductoDao {
                 Timestamp t = rs.getTimestamp("fecha_actualizacion");
                 lista.add(new StockProducto(rs.getLong("id_stock"),p,d,rs.getBigDecimal("cantidad"),t==null?null:t.toLocalDateTime()));
             }
-        } catch (SQLException e) { throw new IllegalStateException("No se pudo consultar stock", e); }
+        }
         return lista;
     }
 

@@ -117,7 +117,7 @@ public class PanelConfiguracionEmpresa extends JPanel {
         );
 
         btnSeleccionarLogo =
-                new JButton("Seleccionar Logo");
+                new JButton("Seleccionar logo");
 
         btnGuardar =
                 new JButton("Guardar Cambios");
@@ -163,10 +163,10 @@ public class PanelConfiguracionEmpresa extends JPanel {
                         ),
 
                         new EmptyBorder(
-                                25,
-                                30,
-                                25,
-                                30
+                                15,
+                                20,
+                                17,
+                                20
                         )
                 )
         );
@@ -254,14 +254,15 @@ public class PanelConfiguracionEmpresa extends JPanel {
                         new GridBagLayout()
                 );
 
-        formulario.setOpaque(false);
+        formulario.setOpaque(true);
+        formulario.setBackground(util.ConfiguracionVisual.SURFACE);
 
         formulario.setBorder(
                 new EmptyBorder(
-                        25,
-                        0,
                         15,
-                        0
+                        5,
+                        12,
+                        5
                 )
         );
 
@@ -270,9 +271,9 @@ public class PanelConfiguracionEmpresa extends JPanel {
 
         c.insets =
                 new Insets(
+                        5,
                         8,
-                        8,
-                        8,
+                        5,
                         8
                 );
 
@@ -531,7 +532,7 @@ public class PanelConfiguracionEmpresa extends JPanel {
         lblLogo.setPreferredSize(
                 new Dimension(
                         120,
-                        90
+                        72
                 )
         );
 
@@ -553,6 +554,7 @@ public class PanelConfiguracionEmpresa extends JPanel {
         c.gridx = 2;
         c.gridwidth = 2;
 
+        aplicarEstiloBoton(btnSeleccionarLogo, util.ConfiguracionVisual.BLUE);
         btnSeleccionarLogo.setPreferredSize(
                 new Dimension(
                         170,
@@ -773,7 +775,7 @@ public class PanelConfiguracionEmpresa extends JPanel {
             java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(new File(ruta));
             if (img == null) return;
             int w = Math.max(1, img.getWidth()), h = Math.max(1, img.getHeight());
-            double escala = Math.min(115.0 / w, 80.0 / h);
+            double escala = Math.min(115.0 / w, 64.0 / h);
             java.awt.Image mini = img.getScaledInstance(Math.max(1, (int)(w * escala)),
                     Math.max(1, (int)(h * escala)), java.awt.Image.SCALE_SMOOTH);
             lblLogo.setIcon(new ImageIcon(mini));

@@ -34,11 +34,16 @@ public final class conexion {
         String user = PROPERTIES.getProperty("db.user");
         String password = PROPERTIES.getProperty("db.password");
 
-        return DriverManager.getConnection(
-                url,
-                user,
-                password
-        );
+        boolean medir=Boolean.parseBoolean(PROPERTIES.getProperty("db.perf","false"));
+        long inicio=medir?System.nanoTime():0;
+        try {
+            return DriverManager.getConnection(url,user,password);
+        } finally {
+            if(medir){
+                double ms=(System.nanoTime()-inicio)/1e6;
+                if(ms>=100)System.out.printf("[PERF] Apertura conexión JDBC: %.1f ms%n",ms);
+            }
+        }
     }
 
     public static boolean probarConexion() {
