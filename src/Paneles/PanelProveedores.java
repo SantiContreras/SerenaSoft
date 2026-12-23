@@ -1,5 +1,4 @@
 package Paneles;
-
 import Configuracion.conexion;
 import Dao.ProveedorDao;
 import Dialogos.DialogoEditarProveedor;
@@ -14,167 +13,106 @@ import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.Callable;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
+import javax.swing.event.*;
+import static util.CatalogoVisual.*;
+import static Paneles.ComercialVisual.*;
 
-/** Panel de proveedores: datos reales, búsqueda y acciones conservadas. */
+/** RC66: conserva las operaciones de proveedores, optimiza la publicación del catálogo. */
 public class PanelProveedores extends JPanel {
-    private static final Color NAVY=new Color(15,48,104), BLUE=new Color(25,76,155), GREEN=new Color(12,136,76), RED=new Color(190,45,48), ORANGE=new Color(237,132,12), BORDER=new Color(216,227,240), BG=new Color(248,250,253);
-    private final ProveedorDao dao=new ProveedorDao();
-    private final JTextField buscar=new JTextField();
-    private final JComboBox<String> estado=new JComboBox<>(new String[]{"Todos","Activos","Inactivos","Con deuda"});
-    private final JLabel total=new JLabel("0"), activos=new JLabel("0"), deudores=new JLabel("0"), inactivos=new JLabel("0"), contador=new JLabel("Listado de Proveedores");
-    private final DefaultTableModel modelo=new DefaultTableModel(new String[]{"ID","CUIT","Razón Social / Nombre","Contacto","Teléfono","Estado","Última Compra","Saldo"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
-    private final JTable tabla=new JTable(modelo);
-    private final Map<Integer,Proveedor> proveedores=new HashMap<>();
-    private final Map<Integer,BigDecimal> saldos=new HashMap<>();
-    private final Map<Integer,String> fechas=new HashMap<>();
-    private final NumberFormat dinero=NumberFormat.getCurrencyInstance(new Locale("es","AR"));
-    private final JButton nuevo=boton("NUEVO PROVEEDOR",GREEN,"plus"), editar=boton("EDITAR",BLUE,"edit"), ficha=boton("VER FICHA",ORANGE,"eye"), baja=boton("ACTIVAR / DAR DE BAJA",new Color(105,120,140),"check"), imprimir=boton("IMPRIMIR LISTADO",NAVY,"print");
-    private final JButton buscarBtn=boton("BUSCAR",BLUE,"search"), actualizarBtn=boton("ACTUALIZAR",NAVY,"refresh");
-
-    public PanelProveedores(){
-        setLayout(new BorderLayout());setBackground(Color.WHITE);
-        JPanel cuerpo=new JPanel(new BorderLayout(0,12));cuerpo.setBackground(Color.WHITE);cuerpo.setBorder(new EmptyBorder(14,24,12,24));
-        JPanel cab=new JPanel(new BorderLayout(12,0));cab.setOpaque(false);
-        JLabel icon=new JLabel(new VectorIcon("building",BLUE,30));icon.setHorizontalAlignment(SwingConstants.CENTER);icon.setPreferredSize(new Dimension(48,46));cab.add(icon,BorderLayout.WEST);
-        JPanel tit=new JPanel(new GridLayout(2,1,0,2));tit.setOpaque(false);tit.add(label("Proveedores",25,NAVY,true));tit.add(label("Administración de proveedores, compras, pagos y cuentas comerciales",13,new Color(104,120,145),false));cab.add(tit,BorderLayout.CENTER);
-        cuerpo.add(cab,BorderLayout.NORTH);
-        JPanel centro=new JPanel(new BorderLayout(0,12));centro.setOpaque(false);
-        JPanel tarjetas=new JPanel(new GridLayout(1,4,12,0));tarjetas.setOpaque(false);
-        tarjetas.add(tarjeta("TOTAL DE PROVEEDORES",total,"building",new Color(232,242,255),BLUE));
-        tarjetas.add(tarjeta("ACTIVOS",activos,"check",new Color(229,249,237),GREEN));
-        tarjetas.add(tarjeta("CON DEUDA",deudores,"alert",new Color(255,238,238),RED));
-        tarjetas.add(tarjeta("INACTIVOS",inactivos,"minus",new Color(239,242,247),new Color(104,116,136)));
-        tarjetas.setPreferredSize(new Dimension(100,70));
-        JPanel filtros=new JPanel(new BorderLayout(12,0));filtros.setBackground(Color.WHITE);filtros.setBorder(BorderFactory.createCompoundBorder(new LineBorder(BORDER,1,true),new EmptyBorder(9,12,9,12)));
-        buscar.setFont(new Font("Segoe UI",Font.PLAIN,14));buscar.setToolTipText("Buscar por nombre, razón social, CUIT o contacto");buscar.setBorder(BorderFactory.createCompoundBorder(new LineBorder(new Color(176,201,235),1,true),new EmptyBorder(8,12,8,12)));
-        JPanel derecha=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));derecha.setOpaque(false);derecha.add(label("Estado:",13,NAVY,true));estado.setPreferredSize(new Dimension(132,36));estado.setFont(new Font("Segoe UI",Font.PLAIN,13));estado.setBackground(Color.WHITE);estado.setForeground(NAVY);estado.setFocusable(false);derecha.add(estado);derecha.add(buscarBtn);derecha.add(actualizarBtn);
-        filtros.add(buscar,BorderLayout.CENTER);filtros.add(derecha,BorderLayout.EAST);filtros.setPreferredSize(new Dimension(100,58));
-        JPanel arriba=new JPanel(new BorderLayout(0,12));arriba.setOpaque(false);arriba.add(tarjetas,BorderLayout.NORTH);arriba.add(filtros,BorderLayout.SOUTH);
-        centro.add(arriba,BorderLayout.NORTH);
-        JPanel zonaTabla=new JPanel(new BorderLayout(0,8));zonaTabla.setOpaque(false);contador.setFont(new Font("Segoe UI",Font.BOLD,17));contador.setForeground(NAVY);zonaTabla.add(contador,BorderLayout.NORTH);
-        tabla.setRowHeight(33);tabla.setFont(new Font("Segoe UI",Font.PLAIN,12));tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);tabla.setSelectionBackground(new Color(194,221,255));tabla.setSelectionForeground(NAVY);tabla.setShowVerticalLines(true);tabla.setGridColor(new Color(225,232,241));tabla.setFillsViewportHeight(true);tabla.setAutoCreateRowSorter(true);
-        tabla.getTableHeader().setPreferredSize(new Dimension(0,39));tabla.getTableHeader().setReorderingAllowed(false);
-        DefaultTableCellRenderer header=new DefaultTableCellRenderer();header.setHorizontalAlignment(SwingConstants.CENTER);header.setOpaque(true);header.setBackground(NAVY);header.setForeground(Color.WHITE);header.setFont(new Font("Segoe UI",Font.BOLD,12));header.setBorder(new EmptyBorder(5,5,5,5));
-        for(int i=0;i<tabla.getColumnCount();i++)tabla.getColumnModel().getColumn(i).setHeaderRenderer(header);
-        tabla.setDefaultRenderer(Object.class,new DefaultTableCellRenderer(){@Override public Component getTableCellRendererComponent(JTable t,Object v,boolean sel,boolean focus,int row,int col){super.getTableCellRendererComponent(t,v,sel,focus,row,col);setBorder(new EmptyBorder(0,8,0,8));setBackground(sel?new Color(194,221,255):(row%2==0?Color.WHITE:new Color(246,249,253)));setForeground(NAVY);setFont(new Font("Segoe UI",Font.PLAIN,12));if(col==5){boolean activo="Activo".equals(v);setForeground(activo?GREEN:new Color(104,116,136));setFont(getFont().deriveFont(Font.BOLD));}if(col==7){BigDecimal s=(BigDecimal)v;setText(dinero.format(s));setHorizontalAlignment(RIGHT);setForeground(s.signum()>0?RED:GREEN);setFont(getFont().deriveFont(Font.BOLD));}else setHorizontalAlignment(col==0?CENTER:LEFT);return this;}});
-        int[] anchos={44,140,240,145,125,85,105,145};for(int i=0;i<anchos.length;i++)tabla.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
-        JScrollPane scroll=new JScrollPane(tabla);scroll.setBorder(new LineBorder(BORDER));zonaTabla.add(scroll,BorderLayout.CENTER);centro.add(zonaTabla,BorderLayout.CENTER);
-        cuerpo.add(centro,BorderLayout.CENTER);
-        JPanel acciones=new JPanel(new BorderLayout());acciones.setOpaque(false);acciones.setBorder(new EmptyBorder(8,0,3,0));JPanel izq=new JPanel(new FlowLayout(FlowLayout.LEFT,9,0));izq.setOpaque(false);izq.add(nuevo);izq.add(editar);izq.add(ficha);izq.add(baja);acciones.add(izq,BorderLayout.WEST);acciones.add(imprimir,BorderLayout.EAST);acciones.setPreferredSize(new Dimension(100,55));cuerpo.add(acciones,BorderLayout.SOUTH);
-        add(cuerpo,BorderLayout.CENTER);
-        buscar.getDocument().addDocumentListener(new DocumentListener(){
-            @Override public void insertUpdate(DocumentEvent e){filtrar();}
-            @Override public void removeUpdate(DocumentEvent e){filtrar();}
-            @Override public void changedUpdate(DocumentEvent e){filtrar();}
-        });
-        buscarBtn.addActionListener(e->filtrar());buscar.addActionListener(e->filtrar());estado.addActionListener(e->filtrar());actualizarBtn.addActionListener(e->cargar());
+ private final ProveedorDao dao=new ProveedorDao();
+ private final Callable<DatosProveedores> proveedor;
+ final JTextField buscar=new JTextField();
+ final JComboBox<String> estado=new JComboBox<>(new String[]{"Todos","Activos","Inactivos","Con deuda"});
+ private final JLabel total=texto("—",22,Font.BOLD,INK),activos=texto("—",22,Font.BOLD,GREEN),deudores=texto("—",22,Font.BOLD,RED),inactivos=texto("—",22,Font.BOLD,GRAY),
+ contador=texto("Consultando proveedores…",13,Font.BOLD,INK),carga=texto("Cargando…",12,Font.PLAIN,CYAN),seleccion=texto("Seleccioná un proveedor",12,Font.PLAIN,MUTED);
+ private final Modelo modelo=new Modelo();
+ final JTable tabla=new JTable(modelo){@Override public String getToolTipText(MouseEvent e){int r=rowAtPoint(e.getPoint()),c=columnAtPoint(e.getPoint());return r<0||c<0?null:String.valueOf(getValueAt(r,c));}};
+ private final TableRowSorter<Modelo> sorter=new TableRowSorter<>(modelo);
+ private static final DateTimeFormatter FECHA=DateTimeFormatter.ofPattern("dd/MM/yyyy");
+ private final NumberFormat dinero=NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-AR"));
+ private final JButton nuevo=boton("+ Nuevo proveedor",null,GREEN),editar=boton("Editar","guardar",BLUE),ficha=boton("Ver ficha","comprobantes",BLUE),baja=boton("Dar de baja",null,GRAY),imprimir=boton("Imprimir listado","impresion",GRAY);
+ private final JButton buscarBtn=boton("Buscar",null,BLUE),actualizarBtn=boton("Actualizar","volver",GRAY);
+ private final javax.swing.Timer debounce=new javax.swing.Timer(150,e->filtrar());
+ private boolean cargando,valido,repetir;
+ static class DatosProveedores {List<Proveedor> lista;Map<Integer,BigDecimal> saldos=new HashMap<>();Map<Integer,String> fechas=new HashMap<>();}
+ private record Fila(Proveedor p,String cuit,String nombre,String contacto,String telefono,String estado,String fecha,BigDecimal saldo,String indice){}
+ private record Datos(List<Fila> filas,int activos,int deudores){}
+ private static class Modelo extends AbstractTableModel{
+  private final String[] cols={"ID","CUIT","Razón social / Nombre","Contacto","Teléfono","Estado","Última compra","Saldo"};
+  List<Fila> filas=List.of();void reemplazar(List<Fila> f){filas=f;fireTableDataChanged();}
+  public int getRowCount(){return filas.size();}public int getColumnCount(){return cols.length;}public String getColumnName(int c){return cols[c];}
+  public Class<?> getColumnClass(int c){return c==0?Integer.class:c==7?BigDecimal.class:String.class;}
+  public Object getValueAt(int r,int c){Fila f=filas.get(r);return switch(c){case 0->f.p.getIdProveedor();case 1->f.cuit;case 2->f.nombre;case 3->f.contacto;case 4->f.telefono;case 5->f.estado;case 6->f.fecha;case 7->f.saldo;default->null;};}
+ }
+ public PanelProveedores(){this(null);}
+ PanelProveedores(Callable<DatosProveedores> proveedor){
+  this.proveedor=proveedor==null?this::consultar:proveedor;
+  setLayout(new BorderLayout(0,9));setBackground(BG);setBorder(new EmptyBorder(10,14,10,14));
+  JPanel top=new JPanel(new BorderLayout(0,9));top.setOpaque(false);top.add(encabezado("Gestión de proveedores","Datos comerciales, compras y cuentas de proveedores","empresa",carga),BorderLayout.NORTH);
+  JPanel resumen=new JPanel(new GridLayout(1,4,9,0));resumen.setOpaque(false);
+  resumen.add(metric("Total de proveedores",total,"empresa",BLUE,PALE_BLUE));resumen.add(metric("Activos",activos,"seguridad",GREEN,PALE_GREEN));resumen.add(metric("Con deuda",deudores,"pagos",RED,PALE_RED));resumen.add(metric("Inactivos",inactivos,"usuarios",GRAY,PALE_GRAY));resumen.setPreferredSize(new Dimension(0,65));
+  JPanel filtros=card(10);filtros.setLayout(new BorderLayout(10,0));campo(buscar,"Buscar por nombre, CUIT, contacto o teléfono");combo(estado,153);
+  filtros.add(campoConTitulo("Buscar proveedor",buscar),BorderLayout.CENTER);
+  JPanel derecha=new JPanel(new BorderLayout(7,0));derecha.setOpaque(false);derecha.add(campoConTitulo("Estado",estado),BorderLayout.WEST);JPanel buttons=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,0));buttons.setOpaque(false);buttons.add(buscarBtn);buttons.add(actualizarBtn);JPanel f=new JPanel(new BorderLayout());f.setOpaque(false);f.add(buttons,BorderLayout.SOUTH);derecha.add(f,BorderLayout.CENTER);filtros.add(derecha,BorderLayout.EAST);
+  JPanel bloque=new JPanel(new BorderLayout(0,9));bloque.setOpaque(false);bloque.add(resumen,BorderLayout.NORTH);bloque.add(filtros,BorderLayout.CENTER);top.add(bloque,BorderLayout.CENTER);add(top,BorderLayout.NORTH);
+  tabla(tabla,32);tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);tabla.setRowSorter(sorter);widths(tabla,48,139,276,147,134,96,116,142);tabla.getColumnModel().getColumn(0).setMaxWidth(66);
+  // Fecha visible en el mismo formato; orden cronológico en vez de alfabético.
+  sorter.setComparator(6,(String a,String b)->{if(a.equals(b))return 0;if(a.equals("—"))return -1;if(b.equals("—"))return 1;return java.time.LocalDate.parse(a,FECHA).compareTo(java.time.LocalDate.parse(b,FECHA));});
+  Icon empresa=icon("empresa",BLUE),ok=icon("seguridad",GREEN),off=icon("usuarios",GRAY);
+  DefaultTableCellRenderer r=new DefaultTableCellRenderer(){@Override public Component getTableCellRendererComponent(JTable t,Object v,boolean sel,boolean focus,int row,int col){
+    super.getTableCellRendererComponent(t,v,sel,focus,row,col);colorFila(this,t,sel,row);setIcon(null);setHorizontalAlignment(col==0?CENTER:LEFT);
+    if(col==2){setIcon(empresa);setIconTextGap(7);setFont(fuente(Font.BOLD,13));}
+    if(col==5){boolean ac="Activo".equals(v);state(this,sel,ac?GREEN:GRAY,ac?PALE_GREEN:PALE_GRAY,ac?ok:off);}
+    if(col==7&&v instanceof BigDecimal b){setText(dinero.format(b));setHorizontalAlignment(RIGHT);setFont(fuente(Font.BOLD,13));if(!sel)setForeground(b.signum()>0?RED:GREEN);}
+    return this;}};
+  tabla.setDefaultRenderer(Object.class,r);tabla.setDefaultRenderer(Integer.class,r);tabla.setDefaultRenderer(BigDecimal.class,r);tabla.setDefaultRenderer(String.class,r);
+  JPanel lista=card(9);lista.setLayout(new BorderLayout(0,6));lista.add(contador,BorderLayout.NORTH);lista.add(scroll(tabla),BorderLayout.CENTER);add(lista,BorderLayout.CENTER);
+  JPanel pie=card(9);pie.setLayout(new BorderLayout(8,0));pie.add(seleccion,BorderLayout.CENTER);
+  JPanel acciones=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,0));acciones.setOpaque(false);for(JButton b:new JButton[]{nuevo,editar,ficha,baja,imprimir})acciones.add(b);pie.add(acciones,BorderLayout.EAST);add(pie,BorderLayout.SOUTH);
+  debounce.setRepeats(false);buscar.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){debounce.restart();}public void removeUpdate(DocumentEvent e){debounce.restart();}public void changedUpdate(DocumentEvent e){debounce.restart();}});
+  buscarBtn.addActionListener(e->filtrar());buscar.addActionListener(e->filtrar());estado.addActionListener(e->filtrar());actualizarBtn.addActionListener(e->cargar());
         nuevo.addActionListener(e->{DialogoNuevoProveedor d=new DialogoNuevoProveedor(SwingUtilities.getWindowAncestor(this));d.setVisible(true);cargar();});
         editar.addActionListener(e->{Proveedor p=seleccionado();if(p==null)return;DialogoEditarProveedor d=new DialogoEditarProveedor(SwingUtilities.getWindowAncestor(this),p.getIdProveedor(),p.getRazonSocial(),p.getCuit(),p.getTelefono(),p.isActivo()?"Activo":"Inactivo");d.setVisible(true);cargar();});
         ficha.addActionListener(e->abrirFicha());tabla.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)abrirFicha();}});
-        baja.addActionListener(e->{Proveedor p=seleccionado();if(p==null)return;boolean activar=!p.isActivo();int r=JOptionPane.showConfirmDialog(this,(activar?"¿Activar":"¿Dar de baja")+" al proveedor "+p.getRazonSocial()+"?","Confirmar estado",JOptionPane.YES_NO_OPTION);if(r!=JOptionPane.YES_OPTION)return;try{dao.cambiarEstado(p.getIdProveedor(),activar);cargar();}catch(Exception ex){error(ex);}});
-        imprimir.addActionListener(e->{try{tabla.print(JTable.PrintMode.FIT_WIDTH,new java.text.MessageFormat("SERENA SOFT - PROVEEDORES"),new java.text.MessageFormat("Página {0}"));}catch(Exception ex){error(ex);}});
-        tabla.getRowSorter().addRowSorterListener(e -> contador.setText("Listado de Proveedores ("+tabla.getRowCount()+")"));
-        SwingUtilities.invokeLater(this::cargar);
-    }
-    private void abrirFicha(){if(cargando)return;Proveedor p=seleccionado();if(p==null)return;DialogoFichaProveedor d=new DialogoFichaProveedor(SwingUtilities.getWindowAncestor(this),p.getIdProveedor(),p.getRazonSocial(),p.getCuit(),p.getTelefono(),p.isActivo()?"Activo":"Inactivo");d.setVisible(true);cargar();}
-    private Proveedor seleccionado(){int row=tabla.getSelectedRow();if(row<0){JOptionPane.showMessageDialog(this,"Seleccioná un proveedor de la tabla.");return null;}int id=((Number)modelo.getValueAt(tabla.convertRowIndexToModel(row),0)).intValue();return proveedores.get(id);}
-    private boolean cargando;
-    private static class DatosProveedores {
-        List<Proveedor> lista;
-        Map<Integer,BigDecimal> saldos=new HashMap<>();
-        Map<Integer,String> fechas=new HashMap<>();
-    }
-    private void cargar(){
-        if(cargando)return;
-        int row=tabla.getSelectedRow();
-        final int seleccion=row<0?-1:((Number)modelo.getValueAt(tabla.convertRowIndexToModel(row),0)).intValue();
-        cargando=true;
-        JButton[] acciones={nuevo,editar,ficha,baja,imprimir,actualizarBtn};
-        boolean[] habilitados=new boolean[acciones.length];
-        for(int i=0;i<acciones.length;i++){habilitados[i]=acciones[i].isEnabled();acciones[i].setEnabled(false);}
-        contador.setText("Consultando proveedores...");
-        new SwingWorker<DatosProveedores,Void>(){
-            protected DatosProveedores doInBackground() throws Exception {
-                DatosProveedores datos=new DatosProveedores();
-                datos.lista=dao.listarTodos();
-        try(Connection cn=conexion.getConexion()){
+        baja.addActionListener(e->{Proveedor p=seleccionado();if(p==null)return;boolean activar=!p.isActivo();int respuesta=JOptionPane.showConfirmDialog(this,(activar?"¿Activar":"¿Dar de baja")+" al proveedor "+p.getRazonSocial()+"?","Confirmar estado",JOptionPane.YES_NO_OPTION);if(respuesta!=JOptionPane.YES_OPTION)return;try{dao.cambiarEstado(p.getIdProveedor(),activar);cargar();}catch(Exception ex){error(ex);}});
+        imprimir.addActionListener(e->{if(debounce.isRunning())filtrar();if(!valido||cargando)return;try{tabla.print(JTable.PrintMode.FIT_WIDTH,new java.text.MessageFormat("SERENA SOFT - PROVEEDORES"),new java.text.MessageFormat("Página {0}"));}catch(Exception ex){error(ex);}});
+
+  tabla.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting())habilitar();});habilitar();SwingUtilities.invokeLater(this::cargar);
+ }
+ private void abrirFicha(){Proveedor p=seleccionado();if(p==null)return;DialogoFichaProveedor d=new DialogoFichaProveedor(SwingUtilities.getWindowAncestor(this),p.getIdProveedor(),p.getRazonSocial(),p.getCuit(),p.getTelefono(),p.isActivo()?"Activo":"Inactivo");d.setVisible(true);cargar();}
+ private Fila fila(){int r=tabla.getSelectedRow();if(r<0||r>=tabla.getRowCount())return null;int m=tabla.convertRowIndexToModel(r);return m>=0&&m<modelo.filas.size()?modelo.filas.get(m):null;}
+ private Proveedor seleccionado(){if(debounce.isRunning())filtrar();Fila f=fila();return valido&&!cargando&&f!=null?f.p:null;}
+ private void habilitar(){Fila f=fila();boolean ok=valido&&!cargando&&f!=null;editar.setEnabled(ok);ficha.setEnabled(ok);baja.setEnabled(ok);nuevo.setEnabled(!cargando);imprimir.setEnabled(valido&&!cargando);actualizarBtn.setEnabled(!cargando);baja.setText(f!=null&&!f.p.isActivo()?"Activar":"Dar de baja");String n=f==null?"Seleccioná un proveedor":f.nombre;seleccion.setText(n.length()>45?n.substring(0,42)+"…":n);seleccion.setToolTipText(n);}
+ private DatosProveedores consultar()throws Exception{
+  DatosProveedores datos=new DatosProveedores();datos.lista=dao.listarTodos();
+  try(Connection cn=conexion.getConexion()){
             // Se usan las mismas compras confirmadas y pagos que la ficha del proveedor.
             String sql="SELECT p.id_proveedor, COALESCE(c.comprado,0)-COALESCE(g.pagado,0) AS saldo, c.ultima " +
                 "FROM proveedor p LEFT JOIN (SELECT c.id_proveedor,SUM(COALESCE(f.total_comprobante,c.total)) comprado,MAX(c.fecha) ultima FROM compra c LEFT JOIN compra_fiscal f ON f.id_compra=c.id_compra WHERE c.estado='CONFIRMADA' GROUP BY c.id_proveedor)c ON c.id_proveedor=p.id_proveedor " +
                 "LEFT JOIN (SELECT c.id_proveedor,SUM(cp.monto) pagado FROM compra_pago cp JOIN compra c ON c.id_compra=cp.id_compra WHERE c.estado='CONFIRMADA' GROUP BY c.id_proveedor)g ON g.id_proveedor=p.id_proveedor";
             try(PreparedStatement ps=cn.prepareStatement(sql);ResultSet rs=ps.executeQuery()){while(rs.next()){int id=rs.getInt(1);BigDecimal s=rs.getBigDecimal(2);datos.saldos.put(id,s==null?BigDecimal.ZERO:s.max(BigDecimal.ZERO));Timestamp f=rs.getTimestamp(3);datos.fechas.put(id,f==null?"—":f.toLocalDateTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));}}
-        }
-                return datos;
-            }
-            protected void done(){
-                try{
-                    DatosProveedores datos=get();
-                    List<Proveedor> lista=datos.lista;
-                    proveedores.clear();saldos.clear();fechas.clear();modelo.setRowCount(0);
-                    saldos.putAll(datos.saldos);fechas.putAll(datos.fechas);
-        for(Proveedor p:lista){int id=p.getIdProveedor();proveedores.put(id,p);modelo.addRow(new Object[]{id,nn(p.getCuit()),nn(p.getRazonSocial()),nn(p.getPersonaContacto()),nn(p.getTelefono()),p.isActivo()?"Activo":"Inactivo",fechas.getOrDefault(id,"—"),saldos.getOrDefault(id,BigDecimal.ZERO)});}
-        int a=0,d=0;for(Proveedor p:lista){if(p.isActivo())a++;if(saldos.getOrDefault(p.getIdProveedor(),BigDecimal.ZERO).signum()>0)d++;}
-        total.setText(""+lista.size());activos.setText(""+a);deudores.setText(""+d);inactivos.setText(""+(lista.size()-a));filtrar();
-        if(seleccion>0)for(int i=0;i<modelo.getRowCount();i++)if(((Number)modelo.getValueAt(i,0)).intValue()==seleccion){int vr=tabla.convertRowIndexToView(i);if(vr>=0)tabla.setRowSelectionInterval(vr,vr);break;}
-                }catch(Exception ex){error(ex);}
-                finally{cargando=false;for(int i=0;i<acciones.length;i++)acciones[i].setEnabled(habilitados[i]);}
-            }
-        }.execute();
-    }
-    private void filtrar(){String q=buscar.getText().trim().toLowerCase(Locale.ROOT);String st=(String)estado.getSelectedItem();TableRowSorter<DefaultTableModel> sorter=(TableRowSorter<DefaultTableModel>)tabla.getRowSorter();sorter.setRowFilter(new RowFilter<DefaultTableModel,Integer>(){@Override public boolean include(Entry<? extends DefaultTableModel,? extends Integer> e){int r=e.getIdentifier();String datos=(""+modelo.getValueAt(r,1)+" "+modelo.getValueAt(r,2)+" "+modelo.getValueAt(r,3)+" "+modelo.getValueAt(r,4)).toLowerCase(Locale.ROOT);boolean ok=datos.contains(q);String es=""+modelo.getValueAt(r,5);BigDecimal s=(BigDecimal)modelo.getValueAt(r,7);return ok&&("Todos".equals(st)||("Activos".equals(st)&&"Activo".equals(es))||("Inactivos".equals(st)&&"Inactivo".equals(es))||("Con deuda".equals(st)&&s.signum()>0));}});contador.setText("Listado de Proveedores ("+tabla.getRowCount()+")");}
-    private static String nn(String s){return s==null?"":s;}
-    private void error(Exception ex){JOptionPane.showMessageDialog(this,"No se pudieron cargar o guardar los datos.\n"+ex.getMessage(),"Proveedores",JOptionPane.ERROR_MESSAGE);}
-    private static JLabel label(String text,int size,Color color,boolean bold){JLabel l=new JLabel(text);l.setFont(new Font("Segoe UI",bold?Font.BOLD:Font.PLAIN,size));l.setForeground(color);return l;}
-    private static JButton boton(String text,Color color,String glyph){
-        JButton b=new JButton(text,new VectorIcon(glyph,Color.WHITE,17)){
-            private boolean hover;
-            {addMouseListener(new MouseAdapter(){@Override public void mouseEntered(MouseEvent e){hover=true;repaint();}@Override public void mouseExited(MouseEvent e){hover=false;repaint();}});}
-            @Override protected void paintComponent(Graphics g){
-                Graphics2D g2=(Graphics2D)g.create();g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                Color c=isEnabled()?color:new Color(155,165,179);if(hover&&isEnabled())c=c.brighter();
-                g2.setColor(c);g2.fillRoundRect(0,0,getWidth()-1,getHeight()-1,11,11);g2.dispose();super.paintComponent(g);
-            }
-        };
-        b.setFont(new Font("Segoe UI",Font.BOLD,12));b.setForeground(Color.WHITE);b.setBackground(color);
-        b.setOpaque(false);b.setContentAreaFilled(false);b.setBorderPainted(false);b.setFocusPainted(false);
-        b.setHorizontalTextPosition(SwingConstants.RIGHT);b.setIconTextGap(8);
-        b.setBorder(new EmptyBorder(0,13,0,13));b.setPreferredSize(new Dimension(Math.max(105,text.length()*7+49),38));
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));return b;
-    }
-    private static JPanel tarjeta(String name,JLabel value,String simbolo,Color fondo,Color color){
-        JPanel p=new JPanel(new BorderLayout(9,0));p.setBackground(fondo);
-        p.setBorder(BorderFactory.createCompoundBorder(new LineBorder(new Color(214,225,239),1,true),new EmptyBorder(7,12,7,12)));
-        JLabel icon=new JLabel(new VectorIcon(simbolo,color,25));icon.setHorizontalAlignment(SwingConstants.CENTER);icon.setPreferredSize(new Dimension(35,35));p.add(icon,BorderLayout.WEST);
-        JPanel t=new JPanel(new GridLayout(2,1));t.setOpaque(false);t.add(label(name,11,new Color(35,51,75),true));
-        value.setFont(new Font("Segoe UI",Font.BOLD,22));value.setForeground(color);t.add(value);p.add(t,BorderLayout.CENTER);return p;
-    }
-    /** Iconos dibujados en Java2D: no dependen de fuentes de símbolos instaladas. */
-    private static class VectorIcon implements Icon{
-        private final String type;private final Color color;private final int size;
-        VectorIcon(String type,Color color,int size){this.type=type;this.color=color;this.size=size;}
-        @Override public int getIconWidth(){return size;}@Override public int getIconHeight(){return size;}
-        @Override public void paintIcon(Component c,Graphics g,int x,int y){
-            Graphics2D d=(Graphics2D)g.create();d.translate(x,y);d.scale(size/24.0,size/24.0);
-            d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            d.setColor(color);d.setStroke(new BasicStroke(2.1f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-            switch(type){
-                case "plus":d.drawLine(12,4,12,20);d.drawLine(4,12,20,12);break;
-                case "edit":d.drawLine(5,18,17,6);d.drawLine(8,20,20,8);d.drawLine(16,5,19,8);d.drawLine(4,20,8,20);break;
-                case "eye":d.drawOval(3,7,18,10);d.fillOval(10,10,4,4);break;
-                case "check":d.drawLine(4,12,10,18);d.drawLine(10,18,21,5);break;
-                case "minus":d.drawLine(5,12,19,12);break;
-                case "alert":d.drawLine(12,4,12,15);d.fillOval(11,19,2,2);break;
-                case "building":d.drawRoundRect(4,3,16,19,2,2);for(int r=0;r<3;r++)for(int col=0;col<2;col++)d.drawRect(7+col*6,6+r*5,2,2);break;
-                case "search":d.drawOval(3,3,13,13);d.drawLine(15,15,21,21);break;
-                case "refresh":d.drawArc(4,4,16,16,30,290);d.drawLine(18,4,20,10);d.drawLine(20,10,14,9);break;
-                case "print":d.drawRect(6,3,12,6);d.drawRoundRect(3,9,18,10,2,2);d.drawRect(7,15,10,7);break;
-            }
-            d.dispose();
-        }
-    }
+
+  }return datos;
+ }
+ private static Datos preparar(DatosProveedores d){
+  List<Fila> lista=new ArrayList<>();int a=0,deudores=0;
+  for(Proveedor p:d.lista){int id=p.getIdProveedor();String cuit=nn(p.getCuit()),n=nn(p.getRazonSocial()),contacto=nn(p.getPersonaContacto()),tel=nn(p.getTelefono());BigDecimal saldo=d.saldos.getOrDefault(id,BigDecimal.ZERO);
+   lista.add(new Fila(p,cuit,n,contacto,tel,p.isActivo()?"Activo":"Inactivo",d.fechas.getOrDefault(id,"—"),saldo,(cuit+" "+n+" "+contacto+" "+tel).toLowerCase(Locale.ROOT)));if(p.isActivo())a++;if(saldo.signum()>0)deudores++;}
+  return new Datos(List.copyOf(lista),a,deudores);
+ }
+ void cargar(){if(cargando){repetir=true;return;}Fila f=fila();int prev=f==null?-1:f.p.getIdProveedor();cargando=true;tabla.setEnabled(false);carga.setText("Consultando proveedores…");carga.setForeground(CYAN);habilitar();
+  new SwingWorker<Datos,Void>(){protected Datos doInBackground()throws Exception{return preparar(proveedor.call());}
+   protected void done(){try{Datos d=get();tabla.clearSelection();modelo.reemplazar(d.filas);valido=true;total.setText(numero(d.filas.size()));activos.setText(numero(d.activos));deudores.setText(numero(d.deudores));inactivos.setText(numero(d.filas.size()-d.activos));filtrar();if(prev>0)for(int i=0;i<modelo.getRowCount();i++)if(modelo.filas.get(i).p.getIdProveedor()==prev){int v=tabla.convertRowIndexToView(i);if(v>=0)tabla.setRowSelectionInterval(v,v);break;}carga.setText("Proveedores actualizados");}
+    catch(Exception ex){valido=false;carga.setText("Error de carga · datos no actualizados");carga.setForeground(new Color(255,199,147));contador.setText("No se pudo actualizar el listado");System.err.println("Proveedores: "+ex.getMessage());}
+    finally{cargando=false;tabla.setEnabled(true);habilitar();if(repetir){repetir=false;cargar();}}}
+  }.execute();
+ }
+ private void filtrar(){debounce.stop();String q=buscar.getText().trim().toLowerCase(Locale.ROOT);String st=(String)estado.getSelectedItem();sorter.setRowFilter(new RowFilter<>(){public boolean include(Entry<? extends Modelo,? extends Integer> e){Fila f=modelo.filas.get(e.getIdentifier());return f.indice.contains(q)&&("Todos".equals(st)||("Activos".equals(st)&&"Activo".equals(f.estado))||("Inactivos".equals(st)&&"Inactivo".equals(f.estado))||("Con deuda".equals(st)&&f.saldo.signum()>0));}});contador.setText(String.format(Locale.forLanguageTag("es-AR"),"%,d visibles / %,d proveedores",tabla.getRowCount(),modelo.getRowCount()));habilitar();}
+ private static String numero(int n){return String.format(Locale.forLanguageTag("es-AR"),"%,d",n);}
+ private static String nn(String s){return s==null?"":s;}
+ private void error(Exception ex){JOptionPane.showMessageDialog(this,"No se pudieron cargar o guardar los datos.\n"+ex.getMessage(),"Proveedores",JOptionPane.ERROR_MESSAGE);}
 }

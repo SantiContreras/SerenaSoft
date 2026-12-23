@@ -22,131 +22,83 @@ import java.util.List;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.*;
-import rojeru_san.rsbutton.RSButtonRound;
+import static util.CatalogoVisual.*;
+import static Paneles.ComercialVisual.*;
+import java.util.concurrent.Callable;
 
 /** Historial y detalle de compras. Solo lectura, salvo la carga explícita de adjuntos. */
 public class PanelHistorialCompras extends JPanel {
-    private static final Color AZUL=new Color(8,32,82), AZUL_BOTON=new Color(25,70,150), FONDO=new Color(245,247,250), TEXTO=new Color(35,49,72);
-    private static final Color BORDE=new Color(216,226,239), FRANJA=new Color(247,250,254);
-    private final HistorialComprasDao dao=new HistorialComprasDao();
-    private final DefaultTableModel modelo=new DefaultTableModel(new Object[]{"ID","Fecha","Proveedor","Comprobante","Letra","Estado","Total comprobante","Depósito"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
-    private final JTable tabla=new JTable(modelo);
-    private final JTextField buscar=new JTextField();
-    private final JComboBox<ProveedorOpcion> proveedorFiltro=new JComboBox<>();
-    private final JComboBox<String> periodo=new JComboBox<>(new String[]{"Todas las fechas","Hoy","Esta semana","Este mes","Personalizado"});
+    private static final Color AZUL=NAVY, AZUL_BOTON=BLUE, FONDO=BG, TEXTO=INK;
+    private static final Color BORDE=BORDER, FRANJA=STRIPE;
+    private final HistorialComprasDao dao;
+    private final Callable<List<ProveedorOpcion>> opciones;
+    private final DefaultTableModel modelo=new DefaultTableModel(new Object[]{"ID","Fecha","Proveedor","Comprobante","Letra","Estado","Total comprobante","Depósito"},0){@Override public boolean isCellEditable(int r,int c){return false;} @Override public Class<?> getColumnClass(int c){return c==0?Long.class:c==1?Timestamp.class:c==6?java.math.BigDecimal.class:String.class;}};
+    final JTable tabla=new JTable(modelo){@Override public String getToolTipText(MouseEvent e){int r=rowAtPoint(e.getPoint()),c=columnAtPoint(e.getPoint());return r<0||c<0?null:String.valueOf(getValueAt(r,c));}};
+    final JTextField buscar=new JTextField();
+    final JComboBox<ProveedorOpcion> proveedorFiltro=new JComboBox<>();
+    final JComboBox<String> periodo=new JComboBox<>(new String[]{"Todas las fechas","Hoy","Esta semana","Este mes","Personalizado"});
     private final JTextField desde=new JTextField(10), hasta=new JTextField(10);
     private final JButton calendarioDesde=botonCalendario(), calendarioHasta=botonCalendario();
     private static JasperReport reporteCompilado;
-    private final JLabel ayudaFechas=new JLabel("Fechas: dd/MM/yyyy");
-    private final JCheckBox confirmadas=new JCheckBox("Solo confirmadas",true);
+    private final JLabel carga=texto("Preparando filtros…",12,Font.PLAIN,CYAN),cantidad=texto("—",22,Font.BOLD,INK),totalListado=texto("—",22,Font.BOLD,INK),estadoFiltro=texto("Confirmadas",14,Font.BOLD,INK);
+    final JCheckBox confirmadas=new JCheckBox("Solo confirmadas",true);
     private final JLabel resumen=new JLabel("Cargando compras...");
-    private List<CompraFila> compras=new ArrayList<>();
+    private Map<Long,CompraFila> compras=Map.of();
     private final DecimalFormat dinero=new DecimalFormat("$ #,##0.00",DecimalFormatSymbols.getInstance(new Locale("es","AR")));
     private final SimpleDateFormat fecha=new SimpleDateFormat("dd/MM/yyyy HH:mm");
 
-    public PanelHistorialCompras(){
-        setLayout(new BorderLayout(0,10));
-        setBackground(FONDO);
-        setBorder(new EmptyBorder(10,14,12,14));
-
-        JPanel cabecera=new JPanel(new BorderLayout(0,4));
-        cabecera.setBackground(AZUL);
-        cabecera.setBorder(new EmptyBorder(12,18,12,18));
-        JLabel titulo=new JLabel("HISTORIAL DE COMPRAS");
-        titulo.setFont(new Font("Segoe UI",Font.BOLD,22));
-        titulo.setForeground(Color.WHITE);
-        JLabel subtitulo=new JLabel("Consultá compras, proveedores y comprobantes · Imprimí o exportá el período seleccionado");
-        subtitulo.setFont(new Font("Segoe UI",Font.PLAIN,12));
-        subtitulo.setForeground(new Color(220,232,252));
-        cabecera.add(titulo,BorderLayout.NORTH);
-        cabecera.add(subtitulo,BorderLayout.SOUTH);
-
-        buscar.setFont(new Font("Segoe UI",Font.PLAIN,13));
-        buscar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDE,1,true),new EmptyBorder(6,10,6,10)));
-        buscar.setToolTipText("Buscar por proveedor, comprobante o ID de compra");
-        buscar.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
-            public void insertUpdate(javax.swing.event.DocumentEvent e){cargar();}
-            public void removeUpdate(javax.swing.event.DocumentEvent e){cargar();}
-            public void changedUpdate(javax.swing.event.DocumentEvent e){cargar();}
-        });
-        estilizarCombo(proveedorFiltro);
-        estilizarCombo(periodo);
-        proveedorFiltro.setPreferredSize(new Dimension(185,35));
-        periodo.setPreferredSize(new Dimension(135,35));
-        buscar.setPreferredSize(new Dimension(205,35));
-
-        calendarioDesde.addActionListener(e->mostrarCalendario(desde,calendarioDesde));
-        calendarioHasta.addActionListener(e->mostrarCalendario(hasta,calendarioHasta));
-        desde.setEditable(false);
-        hasta.setEditable(false);
-        desde.setToolTipText("Elegí una fecha desde el calendario");
-        hasta.setToolTipText("Elegí una fecha desde el calendario");
-        desde.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        hasta.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        desde.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){mostrarCalendario(desde,calendarioDesde);}});
-        hasta.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){mostrarCalendario(hasta,calendarioHasta);}});
-
-        JPanel filtros=new JPanel(new FlowLayout(FlowLayout.LEFT,8,4));
-        filtros.setBackground(Color.WHITE);
-        filtros.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(BORDE),new EmptyBorder(5,8,5,8)));
-        filtros.add(etiqueta("BUSCAR"));filtros.add(buscar);
-        filtros.add(etiqueta("PROVEEDOR"));filtros.add(proveedorFiltro);
-        filtros.add(etiqueta("PERÍODO"));filtros.add(periodo);
-        filtros.add(etiqueta("DESDE"));filtros.add(campoFecha(desde,calendarioDesde));
-        filtros.add(etiqueta("HASTA"));filtros.add(campoFecha(hasta,calendarioHasta));
-
-        JPanel acciones=new JPanel(new FlowLayout(FlowLayout.LEFT,8,4));
-        acciones.setOpaque(false);
-        confirmadas.setOpaque(false);
-        confirmadas.setFont(new Font("Segoe UI",Font.BOLD,12));
-        confirmadas.setForeground(AZUL);
-        confirmadas.addActionListener(e->cargar());
-        acciones.add(confirmadas);
-        RSButtonRound aplicar=boton("APLICAR FILTROS",125);
-        aplicar.addActionListener(e->cargar());acciones.add(aplicar);
-        RSButtonRound refrescar=boton("ACTUALIZAR",105);
-        refrescar.addActionListener(e->cargar());acciones.add(refrescar);
-        RSButtonRound ver=boton("VER DETALLE",112);
-        ver.addActionListener(e->abrirDetalle());acciones.add(ver);
-        RSButtonRound pagar=boton("PAGAR COMPRA",125);
-        pagar.addActionListener(e->pagarCompra());acciones.add(pagar);
-        RSButtonRound pdf=boton("REPORTE PDF",118);
-        pdf.addActionListener(e->reportePdf());acciones.add(pdf);
-        RSButtonRound csv=boton("EXPORTAR EXCEL",135);
-        csv.addActionListener(e->exportarCsv());acciones.add(csv);
-
-        JPanel superior=new JPanel(new BorderLayout(0,7));
-        superior.setOpaque(false);
-        superior.add(cabecera,BorderLayout.NORTH);
-        JPanel barra=new JPanel(new BorderLayout(0,2));
-        barra.setOpaque(false);
-        barra.add(filtros,BorderLayout.NORTH);
-        barra.add(acciones,BorderLayout.SOUTH);
-        superior.add(barra,BorderLayout.CENTER);
-        add(superior,BorderLayout.NORTH);
-
-        periodo.addActionListener(e->actualizarPeriodo());
-        proveedorFiltro.addActionListener(e->{if(proveedorFiltro.getItemCount()>0)cargar();});
-        cargarProveedores();actualizarPeriodo();
-        estilizar(tabla);tabla.setAutoCreateRowSorter(true);tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)abrirDetalle();}});
-        tabla.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tabla.getColumnModel().getColumn(2).setPreferredWidth(240);
-        tabla.getColumnModel().getColumn(3).setPreferredWidth(180);
-        add(scrollTabla(tabla),BorderLayout.CENTER);
-        resumen.setForeground(TEXTO);resumen.setFont(new Font("Segoe UI",Font.BOLD,13));
-        add(resumen,BorderLayout.SOUTH);
-        cargar();
+    private final JButton aplicar=boton("Aplicar filtros",null,BLUE),refrescar=boton("Actualizar","volver",GRAY),ver=boton("Ver detalle","comprobantes",BLUE),pagar=boton("Pagar compra","pagos",GREEN),pdf=boton("Reporte PDF","impresion",GRAY),csv=boton("Exportar Excel","guardar",GRAY);
+    private final javax.swing.Timer debounce=new javax.swing.Timer(300,e->cargar());
+    private boolean ajustando,opcionesListas,ocupado,vigente;
+    private long revision;
+    private Pedido pendiente;
+    private record Pedido(long rev,String filtro,boolean solo,int proveedor,LocalDate desde,LocalDate hasta){}
+    private record Datos(Map<Long,CompraFila> compras,List<Object[]> filas,java.math.BigDecimal total){}
+    public PanelHistorialCompras(){this(new HistorialComprasDao(),PanelHistorialCompras::consultarProveedores);}
+    PanelHistorialCompras(HistorialComprasDao dao,Callable<List<ProveedorOpcion>> opciones){
+        this.dao=dao;this.opciones=opciones;
+        setLayout(new BorderLayout(0,9));setBackground(BG);setBorder(new EmptyBorder(10,14,10,14));
+        JPanel superior=new JPanel(new BorderLayout(0,9));superior.setOpaque(false);
+        superior.add(encabezado("Historial de compras","Comprobantes, recepción y seguimiento de proveedores","comprobantes",carga),BorderLayout.NORTH);
+        JPanel metrics=new JPanel(new GridLayout(1,3,9,0));metrics.setOpaque(false);
+        metrics.add(metric("Compras del listado",cantidad,"comprobantes",BLUE,PALE_BLUE));
+        metrics.add(metric("Total comprobantes del listado",totalListado,"pagos",GREEN,PALE_GREEN));
+        metrics.add(metric("Estado consultado",estadoFiltro,"seguridad",GRAY,PALE_GRAY));estadoFiltro.setFont(fuente(Font.BOLD,18));metrics.setPreferredSize(new Dimension(0,65));
+        JPanel filtros=card(10);filtros.setLayout(new BorderLayout(8,6));
+        campo(buscar,"Buscar por proveedor, comprobante o ID de compra");combo(proveedorFiltro,190);combo(periodo,142);
+        JPanel linea=new JPanel(new GridBagLayout());linea.setOpaque(false);GridBagConstraints g=new GridBagConstraints();g.gridy=0;g.fill=GridBagConstraints.HORIZONTAL;g.insets=new Insets(0,0,0,8);
+        g.gridx=0;g.weightx=1;linea.add(campoConTitulo("Buscar compra",buscar),g);g.gridx++;g.weightx=0;linea.add(campoConTitulo("Proveedor",proveedorFiltro),g);g.gridx++;linea.add(campoConTitulo("Período",periodo),g);g.gridx++;linea.add(campoConTitulo("Desde",campoFecha(desde,calendarioDesde)),g);g.gridx++;g.insets=new Insets(0,0,0,0);linea.add(campoConTitulo("Hasta",campoFecha(hasta,calendarioHasta)),g);filtros.add(linea,BorderLayout.CENTER);
+        JPanel barra=new JPanel(new BorderLayout());barra.setOpaque(false);
+        confirmadas.setOpaque(false);confirmadas.setFont(fuente(Font.PLAIN,13));confirmadas.setForeground(INK);barra.add(confirmadas,BorderLayout.WEST);
+        JPanel acc=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,0));acc.setOpaque(false);acc.add(aplicar);acc.add(refrescar);barra.add(acc,BorderLayout.EAST);
+        JPanel medio=new JPanel(new BorderLayout(0,9));medio.setOpaque(false);medio.add(metrics,BorderLayout.NORTH);medio.add(filtros,BorderLayout.CENTER);superior.add(medio,BorderLayout.CENTER);add(superior,BorderLayout.NORTH);
+        estilizar(tabla);tabla.setAutoCreateRowSorter(true);tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);widths(tabla,48,151,225,151,62,145,167,140);tabla.getColumnModel().getColumn(4).setMinWidth(60);tabla.getColumnModel().getColumn(5).setMinWidth(132);tabla.getColumnModel().getColumn(0).setMaxWidth(70);tabla.getColumnModel().getColumn(4).setMaxWidth(65);
+        Icon doc=icon("comprobantes",BLUE),confirmado=icon("seguridad",GREEN),otro=icon("comprobantes",GRAY);
+        DefaultTableCellRenderer r=new DefaultTableCellRenderer(){public Component getTableCellRendererComponent(JTable t,Object v,boolean sel,boolean f,int row,int col){
+          super.getTableCellRendererComponent(t,v,sel,f,row,col);colorFila(this,t,sel,row);setIcon(null);setHorizontalAlignment(col==0||col==4?CENTER:LEFT);
+          if(col==1&&v instanceof Timestamp d)setText(fecha.format(d));
+          if(col==3){setText(comprobante(v==null?null:v.toString()));setIcon(doc);setIconTextGap(6);}
+          if(col==5){String st=String.valueOf(v);boolean ok="CONFIRMADA".equals(st);boolean cancel=st.contains("ANUL")||st.contains("CANCEL");state(this,sel,ok?GREEN:cancel?RED:GRAY,ok?PALE_GREEN:cancel?PALE_RED:PALE_GRAY,ok?confirmado:otro);}
+          if(col==6&&v instanceof java.math.BigDecimal b){setText(dinero.format(b));setHorizontalAlignment(RIGHT);setFont(fuente(Font.BOLD,13));}
+          return this;
+        }};
+        for(Class<?> c:new Class<?>[]{Object.class,String.class,Long.class,Timestamp.class,java.math.BigDecimal.class})tabla.setDefaultRenderer(c,r);
+        JPanel lista=card(9);lista.setLayout(new BorderLayout(0,6));resumen.setFont(fuente(Font.BOLD,13));resumen.setForeground(INK);JPanel cabLista=new JPanel(new BorderLayout(8,0));cabLista.setOpaque(false);cabLista.add(resumen,BorderLayout.CENTER);cabLista.add(barra,BorderLayout.EAST);lista.add(cabLista,BorderLayout.NORTH);lista.add(scroll(tabla),BorderLayout.CENTER);add(lista,BorderLayout.CENTER);
+        JPanel pie=card(9);pie.setLayout(new BorderLayout(8,0));JLabel seleccion=texto("Seleccioná una compra para consultar el detalle",12,Font.PLAIN,MUTED);pie.add(seleccion,BorderLayout.CENTER);
+        JPanel operaciones=new JPanel(new FlowLayout(FlowLayout.RIGHT,7,0));operaciones.setOpaque(false);for(JButton b:new JButton[]{ver,pagar,pdf,csv})operaciones.add(b);pie.add(operaciones,BorderLayout.EAST);add(pie,BorderLayout.SOUTH);
+        calendarioDesde.addActionListener(e->mostrarCalendario(desde,calendarioDesde));calendarioHasta.addActionListener(e->mostrarCalendario(hasta,calendarioHasta));desde.setEditable(false);hasta.setEditable(false);
+        desde.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){mostrarCalendario(desde,calendarioDesde);}});hasta.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){mostrarCalendario(hasta,calendarioHasta);}});
+        debounce.setRepeats(false);buscar.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){public void insertUpdate(javax.swing.event.DocumentEvent e){programar();}public void removeUpdate(javax.swing.event.DocumentEvent e){programar();}public void changedUpdate(javax.swing.event.DocumentEvent e){programar();}});
+        buscar.addActionListener(e->cargar());periodo.addActionListener(e->actualizarPeriodo());proveedorFiltro.addActionListener(e->{if(!ajustando)cargar();});confirmadas.addActionListener(e->cargar());aplicar.addActionListener(e->cargar());refrescar.addActionListener(e->cargar());ver.addActionListener(e->abrirDetalle());pagar.addActionListener(e->pagarCompra());pdf.addActionListener(e->reportePdf());csv.addActionListener(e->exportarCsv());
+        tabla.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(e.getClickCount()==2)abrirDetalle();}});tabla.getSelectionModel().addListSelectionListener(e->{if(!e.getValueIsAdjusting()){CompraFila c=seleccionada();seleccion.setText(c==null?"Seleccioná una compra para consultar el detalle":"Compra #"+c.id+" · "+comprobante(c.comprobante));habilitar();}});
+        habilitar();cargarProveedores();
     }
-    private static JLabel etiqueta(String texto){
-        JLabel l=new JLabel(texto);l.setFont(new Font("Segoe UI",Font.BOLD,11));l.setForeground(AZUL);return l;
-    }
-    private static void estilizarCombo(JComboBox<?> combo){
-        combo.setFont(new Font("Segoe UI",Font.PLAIN,12));combo.setBackground(Color.WHITE);combo.setForeground(TEXTO);
-        combo.setBorder(BorderFactory.createLineBorder(BORDE));
-    }
+    private CompraFila seleccionada(){int row=tabla.getSelectedRow();if(row<0||row>=tabla.getRowCount())return null;Object id=tabla.getValueAt(row,0);return id instanceof Number n?compras.get(n.longValue()):null;}
+    private void habilitar(){CompraFila c=seleccionada();ver.setEnabled(vigente&&c!=null);pagar.setEnabled(vigente&&c!=null&&"CONFIRMADA".equals(c.estado));pdf.setEnabled(vigente);csv.setEnabled(vigente);aplicar.setEnabled(opcionesListas);refrescar.setEnabled(opcionesListas);proveedorFiltro.setEnabled(opcionesListas);}
+    private static void estilizar(JTable t){tabla(t,32);DefaultTableCellRenderer r=new DefaultTableCellRenderer(){public Component getTableCellRendererComponent(JTable t,Object v,boolean sel,boolean f,int row,int col){super.getTableCellRendererComponent(t,v,sel,f,row,col);colorFila(this,t,sel,row);setHorizontalAlignment(v instanceof Number?RIGHT:LEFT);return this;}};t.setDefaultRenderer(Object.class,r);}
+    private static JScrollPane scrollTabla(JTable t){return scroll(t);}
     private static JButton botonCalendario(){
-        JButton b=new JButton("▦");b.setToolTipText("Elegir fecha en calendario");
+        JButton b=util.CatalogoVisual.boton("", "comprobantes", BLUE);b.setToolTipText("Elegir fecha en calendario");
         b.setFont(new Font("Segoe UI Symbol",Font.BOLD,17));b.setForeground(Color.WHITE);b.setBackground(AZUL_BOTON);
         b.setFocusPainted(false);b.setBorderPainted(false);b.setPreferredSize(new Dimension(32,34));return b;
     }
@@ -161,7 +113,7 @@ public class PanelHistorialCompras extends JPanel {
         LocalDate base;
         try{base=LocalDate.parse(destino.getText().trim(),FORMATO);}catch(Exception ex){base=LocalDate.now();}
         JDialog dialogo=new JDialog(SwingUtilities.getWindowAncestor(this),"Seleccionar fecha",Dialog.ModalityType.APPLICATION_MODAL);
-        dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialogo.setIconImages(util.ConfiguracionVisual.iconosVentana());dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel raiz=new JPanel(new BorderLayout(0,10));raiz.setBackground(Color.WHITE);raiz.setBorder(new EmptyBorder(12,12,12,12));
         JPanel cab=new JPanel(new BorderLayout());cab.setOpaque(false);
         JButton anterior=new JButton("◀"),siguiente=new JButton("▶");
@@ -193,57 +145,10 @@ public class PanelHistorialCompras extends JPanel {
     }
     private void seleccionarFecha(JTextField destino,LocalDate valor){
         if(periodo.getSelectedIndex()!=4){
-            periodo.setSelectedIndex(4);
+            ajustando=true;try{periodo.setSelectedIndex(4);}finally{ajustando=false;}
         }
         destino.setText(valor==null?"":valor.format(FORMATO));
         cargar();
-    }
-    private static RSButtonRound boton(String texto,int ancho){
-        RSButtonRound b=new RSButtonRound();b.setText(texto);b.setBackground(AZUL_BOTON);b.setColorHover(new Color(55,115,220));b.setColorText(Color.WHITE);b.setForeground(Color.WHITE);
-        b.setFont(new Font("Segoe UI",Font.BOLD,11));b.setPreferredSize(new Dimension(ancho,38));b.setFocusable(false);return b;
-    }
-    private static void estilizar(JTable t){
-        t.setFont(new Font("Segoe UI",Font.PLAIN,13));
-        t.setForeground(TEXTO);t.setBackground(Color.WHITE);
-        t.setRowHeight(38);t.setFillsViewportHeight(true);
-        t.setShowVerticalLines(false);t.setShowHorizontalLines(true);
-        t.setGridColor(new Color(233,239,247));
-        t.setSelectionBackground(new Color(217,232,253));t.setSelectionForeground(AZUL);
-        t.setIntercellSpacing(new Dimension(0,1));
-        JTableHeader h=t.getTableHeader();
-        h.setReorderingAllowed(false);h.setResizingAllowed(true);
-        h.setPreferredSize(new Dimension(0,42));
-        h.setOpaque(true);h.setBackground(AZUL);h.setForeground(Color.WHITE);
-        h.setFont(new Font("Segoe UI",Font.BOLD,12));
-        // Nimbus ignora a veces setBackground() en JTableHeader.
-        // Un renderer propio garantiza fondo azul y titulos blancos.
-        h.setDefaultRenderer(new DefaultTableCellRenderer(){
-            @Override public Component getTableCellRendererComponent(JTable table,Object value,boolean selected,boolean focus,int row,int column){
-                JLabel l=(JLabel)super.getTableCellRendererComponent(table,value,selected,focus,row,column);
-                l.setOpaque(true);l.setBackground(AZUL);l.setForeground(Color.WHITE);
-                l.setFont(new Font("Segoe UI",Font.BOLD,12));
-                l.setHorizontalAlignment(SwingConstants.LEFT);
-                l.setBorder(new EmptyBorder(0,12,0,6));
-                return l;
-            }
-        });
-        t.setDefaultRenderer(Object.class,new DefaultTableCellRenderer(){
-            @Override public Component getTableCellRendererComponent(JTable table,Object value,boolean selected,boolean focus,int row,int column){
-                JLabel l=(JLabel)super.getTableCellRendererComponent(table,value,selected,focus,row,column);
-                l.setOpaque(true);l.setFont(new Font("Segoe UI",Font.PLAIN,13));
-                l.setForeground(selected?AZUL:TEXTO);
-                l.setBackground(selected?new Color(217,232,253):(row%2==0?Color.WHITE:FRANJA));
-                l.setBorder(new EmptyBorder(0,10,0,8));
-                l.setHorizontalAlignment(value instanceof Number?SwingConstants.RIGHT:SwingConstants.LEFT);
-                return l;
-            }
-        });
-    }
-    private static JScrollPane scrollTabla(JTable tabla){
-        JScrollPane s=new JScrollPane(tabla);
-        s.setBorder(BorderFactory.createLineBorder(BORDE));
-        s.getViewport().setBackground(Color.WHITE);
-        return s;
     }
     private static String numero(Object o){
         if(o==null)return "-";
@@ -263,38 +168,46 @@ public class PanelHistorialCompras extends JPanel {
             t.getColumnModel().getColumn(i).setPreferredWidth(anchos[i]);
         }
     }
-    private void cargar(){
-        String filtro=buscar.getText();boolean solo=confirmadas.isSelected();
-        LocalDate[] rango;
-        try{rango=rangoFechas();}catch(Exception ex){resumen.setText("Fechas inválidas: usá dd/MM/yyyy");return;}
+    private void programar(){revision++;pendiente=null;vigente=false;habilitar();carga.setText("Preparando consulta…");resumen.setText("Filtros pendientes de actualizar");debounce.restart();}
+    void cargar(){
+        debounce.stop();long rev=++revision;pendiente=null;vigente=false;habilitar();
+        if(!opcionesListas)return;
+        LocalDate[] rango;try{rango=rangoFechas();}catch(Exception ex){carga.setText("Rango inválido");resumen.setText("Revisá las fechas: Desde debe ser anterior o igual a Hasta");return;}
         ProveedorOpcion opt=(ProveedorOpcion)proveedorFiltro.getSelectedItem();
-        int idProveedor=opt==null?0:opt.id;
-        new SwingWorker<List<CompraFila>,Void>(){
-            @Override protected List<CompraFila> doInBackground() throws Exception{return dao.listarReporte(filtro,solo,idProveedor,rango[0],rango[1]);}
-            @Override protected void done(){try{
-                compras=get();modelo.setRowCount(0);java.math.BigDecimal total=java.math.BigDecimal.ZERO;
-                for(CompraFila c:compras){modelo.addRow(new Object[]{c.id,c.fecha==null?"":fecha.format(c.fecha),c.proveedor,c.comprobante==null?"Sin número":c.comprobante,c.letra,c.estado,dinero.format(c.total),c.deposito});total=total.add(c.total);}
-                resumen.setText(compras.size()+" compras encontradas  |  Total comprobantes listado: "+dinero.format(total));
-            }catch(Exception ex){resumen.setText("No se pudo consultar el historial");error(ex);}}
-        }.execute();
+        pendiente=new Pedido(rev,buscar.getText(),confirmadas.isSelected(),opt==null?0:opt.id,rango[0],rango[1]);
+        carga.setText("Consultando compras…");carga.setForeground(CYAN);resumen.setText("Consultando filtros seleccionados…");iniciarPendiente();
     }
-
-    private static final DateTimeFormatter FORMATO=DateTimeFormatter.ofPattern("dd/MM/uuuu")
-        .withResolverStyle(java.time.format.ResolverStyle.STRICT);
-    private static final class ProveedorOpcion {
-        final int id;final String nombre;
-        ProveedorOpcion(int id,String nombre){this.id=id;this.nombre=nombre;}
-        @Override public String toString(){return nombre;}
+    private void iniciarPendiente(){if(ocupado||pendiente==null)return;Pedido p=pendiente;pendiente=null;ocupado=true;
+      new SwingWorker<Datos,Void>(){
+        protected Datos doInBackground()throws Exception{
+          List<CompraFila> lista=dao.listarReporte(p.filtro,p.solo,p.proveedor,p.desde,p.hasta);
+          Map<Long,CompraFila> ids=new HashMap<>();List<Object[]> filas=new ArrayList<>(lista.size());java.math.BigDecimal total=java.math.BigDecimal.ZERO;
+          for(CompraFila c:lista){ids.put(c.id,c);filas.add(new Object[]{c.id,c.fecha,c.proveedor,comprobante(c.comprobante),c.letra,c.estado,c.total,c.deposito});total=total.add(c.total);}
+          return new Datos(ids,filas,total);
+        }
+        protected void done(){try{Datos d=get();if(p.rev!=revision)return;
+          tabla.clearSelection();compras=d.compras;java.util.Vector<java.util.Vector> v=modelo.getDataVector();v.clear();for(Object[] fila:d.filas)v.add(new java.util.Vector<>(Arrays.asList(fila)));modelo.fireTableDataChanged();
+          cantidad.setText(String.format(Locale.forLanguageTag("es-AR"),"%,d",d.filas.size()));totalListado.setText(dinero.format(d.total));estadoFiltro.setText(p.solo?"Confirmadas":"Todos los estados");
+          resumen.setText(String.format(Locale.forLanguageTag("es-AR"),"%,d compras encontradas",d.filas.size()));carga.setText("Historial actualizado");vigente=true;
+        }catch(Exception ex){if(p.rev==revision){carga.setText("No se pudo actualizar");carga.setForeground(new Color(255,199,147));resumen.setText("Error de consulta · datos anteriores");System.err.println("Historial: "+ex.getMessage());}}
+        finally{ocupado=false;habilitar();iniciarPendiente();}}
+      }.execute();
+    }
+    private static final DateTimeFormatter FORMATO=DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT);
+    static final class ProveedorOpcion{final int id;final String nombre;ProveedorOpcion(int id,String nombre){this.id=id;this.nombre=nombre;}public String toString(){return nombre;}}
+    private static List<ProveedorOpcion> consultarProveedores()throws SQLException{
+      List<ProveedorOpcion> lista=new ArrayList<>();lista.add(new ProveedorOpcion(0,"Todos los proveedores"));
+      try(Connection c=conexion.getConexion();PreparedStatement ps=c.prepareStatement("SELECT id_proveedor,razon_social FROM proveedor ORDER BY razon_social");ResultSet r=ps.executeQuery()){while(r.next())lista.add(new ProveedorOpcion(r.getInt(1),r.getString(2)));}return lista;
     }
     private void cargarProveedores(){
-        proveedorFiltro.addItem(new ProveedorOpcion(0,"Todos los proveedores"));
-        try(Connection c=conexion.getConexion();PreparedStatement ps=c.prepareStatement(
-            "SELECT id_proveedor,razon_social FROM proveedor ORDER BY razon_social");ResultSet r=ps.executeQuery()){
-            while(r.next())proveedorFiltro.addItem(new ProveedorOpcion(r.getInt(1),r.getString(2)));
-        }catch(SQLException ex){error(ex);}
+      new SwingWorker<List<ProveedorOpcion>,Void>(){protected List<ProveedorOpcion> doInBackground()throws Exception{return opciones.call();}
+        protected void done(){try{List<ProveedorOpcion> l=get();ajustando=true;proveedorFiltro.setModel(new DefaultComboBoxModel<>(l.toArray(ProveedorOpcion[]::new)));opcionesListas=true;}
+        catch(Exception ex){carga.setText("Error de proveedores");carga.setForeground(new Color(255,199,147));resumen.setText("No se pudo cargar el filtro de proveedores. Cerrá y volvé a intentar.");System.err.println("Historial proveedores: "+ex.getMessage());}
+        finally{ajustando=false;habilitar();if(opcionesListas)actualizarPeriodo();}}
+      }.execute();
     }
     private void actualizarPeriodo(){
-        LocalDate hoy=LocalDate.now();int p=periodo.getSelectedIndex();
+        if(ajustando)return;LocalDate hoy=LocalDate.now();int p=periodo.getSelectedIndex();
         LocalDate inicio=null,fin=null;
         if(p==1){inicio=hoy;fin=hoy;}
         if(p==2){inicio=hoy.with(java.time.DayOfWeek.MONDAY);fin=inicio.plusDays(6);}
@@ -310,6 +223,7 @@ public class PanelHistorialCompras extends JPanel {
         return new LocalDate[]{a,b};
     }
     private List<CompraFila> datosReporte() throws Exception {
+        if(!vigente)throw new IllegalStateException("Esperá a que se actualicen los filtros.");
         LocalDate[] r=rangoFechas();ProveedorOpcion o=(ProveedorOpcion)proveedorFiltro.getSelectedItem();
         return dao.listarReporte(buscar.getText(),confirmadas.isSelected(),o==null?0:o.id,r[0],r[1]);
     }
@@ -352,6 +266,7 @@ public class PanelHistorialCompras extends JPanel {
     }
 
     private void pagarCompra(){
+        if(!vigente)return;
         int fila=tabla.getSelectedRow();
         if(fila<0){JOptionPane.showMessageDialog(this,"Seleccioná primero una compra de la tabla.");return;}
         long id=((Number)modelo.getValueAt(tabla.convertRowIndexToModel(fila),0)).longValue();
@@ -367,9 +282,10 @@ public class PanelHistorialCompras extends JPanel {
         }catch(SQLException ex){JOptionPane.showMessageDialog(this,ex.getMessage(),"Error consultando compra",JOptionPane.ERROR_MESSAGE);}
     }
     private void abrirDetalle(){
+        if(!vigente)return;
         int fila=tabla.getSelectedRow();if(fila<0){JOptionPane.showMessageDialog(this,"Seleccioná una compra de la tabla.");return;}
         long id=((Number)modelo.getValueAt(tabla.convertRowIndexToModel(fila),0)).longValue();
-        CompraFila seleccion=null;for(CompraFila c:compras)if(c.id==id){seleccion=c;break;}
+        CompraFila seleccion=compras.get(id);
         if(seleccion!=null)new DialogoDetalleCompra(SwingUtilities.getWindowAncestor(this),seleccion,dao).setVisible(true);
     }
     private void error(Exception ex){Throwable t=ex;while(t.getCause()!=null)t=t.getCause();JOptionPane.showMessageDialog(this,t.getMessage(),"Error de compras",JOptionPane.ERROR_MESSAGE);}
@@ -379,12 +295,12 @@ public class PanelHistorialCompras extends JPanel {
         private final JTable tablaAdjuntos=new JTable(adjuntos);
         DialogoDetalleCompra(Window owner,CompraFila compra,HistorialComprasDao dao){
             super(owner,"Detalle de compra #"+compra.id,ModalityType.APPLICATION_MODAL);this.compra=compra;this.dao=dao;
-            setSize(1040,660);setMinimumSize(new Dimension(820,520));setLocationRelativeTo(owner);
+            setIconImages(util.ConfiguracionVisual.iconosVentana());setDefaultCloseOperation(DISPOSE_ON_CLOSE);setSize(1040,660);setMinimumSize(new Dimension(820,520));setLocationRelativeTo(owner);
             JPanel root=new JPanel(new BorderLayout(0,14));root.setBackground(FONDO);root.setBorder(new EmptyBorder(18,20,18,20));setContentPane(root);
             JLabel titulo=new JLabel("Compra #"+compra.id+"  ·  "+compra.proveedor+"  ·  "+compra.deposito);titulo.setFont(new Font("Segoe UI",Font.BOLD,21));titulo.setForeground(AZUL);
             JLabel datos=new JLabel("Comprobante: "+comprobante(compra.comprobante)+"   |   Estado: "+compra.estado+"   |   Base: "+importe(compra.base)+"   |   Total comprobante: "+new DecimalFormat("$ #,##0.00",DecimalFormatSymbols.getInstance(new Locale("es","AR"))).format(compra.total));
             datos.setFont(new Font("Segoe UI",Font.PLAIN,13));datos.setForeground(TEXTO);
-            JPanel cab=new JPanel(new GridLayout(2,1,0,5));cab.setOpaque(false);cab.add(titulo);cab.add(datos);root.add(cab,BorderLayout.NORTH);
+            JPanel cab=new JPanel(new BorderLayout(0,7));cab.setOpaque(false);cab.add(encabezado("Compra #"+compra.id,compra.proveedor+" · "+compra.deposito,"comprobantes",null),BorderLayout.NORTH);JPanel tarjeta=card(9);tarjeta.setLayout(new BorderLayout());tarjeta.add(datos,BorderLayout.CENTER);cab.add(tarjeta,BorderLayout.SOUTH);root.add(cab,BorderLayout.NORTH);
             JTabbedPane tabs=new JTabbedPane();tabs.setFont(new Font("Segoe UI",Font.BOLD,13));tabs.setBackground(Color.WHITE);tabs.setForeground(AZUL);tabs.setOpaque(true);
             DefaultTableModel detalles=new DefaultTableModel(new Object[]{"Producto","Código de factura","Código barras al comprar","Presentación","Cantidad","Factor/prom.","Ingreso stock","Costo presentación","Subtotal","Código interno","Origen peso","KG factura","KG aceptados"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
             JTable tablaDetalle=new JTable(detalles);estilizar(tablaDetalle);anchos(tablaDetalle,280,170,160,110,90,80,110,120,130,210,120,100,100);tabs.addTab("Productos comprados",scrollTabla(tablaDetalle));
@@ -393,20 +309,32 @@ public class PanelHistorialCompras extends JPanel {
             estilizar(tablaAdjuntos);tablaAdjuntos.setAutoCreateRowSorter(true);
             JPanel panelAdjuntos=new JPanel(new BorderLayout(0,10));panelAdjuntos.setBackground(Color.WHITE);anchos(tablaAdjuntos,75,550,185,120);panelAdjuntos.add(scrollTabla(tablaAdjuntos),BorderLayout.CENTER);
             JPanel botones=new JPanel(new FlowLayout(FlowLayout.RIGHT));botones.setOpaque(false);
-            RSButtonRound agregar=boton("ADJUNTAR PDF / IMAGEN",200);agregar.addActionListener(e->adjuntar());botones.add(agregar);
-            RSButtonRound abrir=boton("ABRIR ADJUNTO",150);abrir.addActionListener(e->abrir());botones.add(abrir);
+            JButton agregar=boton("Adjuntar PDF / imagen","comprobantes",GREEN);agregar.addActionListener(e->adjuntar());botones.add(agregar);
+            JButton abrir=boton("Abrir adjunto","comprobantes",BLUE);abrir.addActionListener(e->abrir());botones.add(abrir);
             panelAdjuntos.add(botones,BorderLayout.SOUTH);tabs.addTab("Facturas adjuntas",panelAdjuntos);root.add(tabs,BorderLayout.CENTER);
-            RSButtonRound cerrar=boton("CERRAR",120);cerrar.addActionListener(e->dispose());JPanel pie=new JPanel(new FlowLayout(FlowLayout.RIGHT));pie.setOpaque(false);pie.add(cerrar);root.add(pie,BorderLayout.SOUTH);
-            try{for(Object[] r:dao.detalles(compra.id)){
-                detalles.addRow(new Object[]{r[1],r[9],r[8],r[2],numero(r[3]),numero(r[4]),numero(r[5]),importe(r[6]),importe(r[7]),r[0],r[10],r[11]==null?"—":numero(r[11]),r[12]==null?"—":numero(r[12])});
-            }
-            for(Object[] r:dao.impuestos(compra.id)){
-                impuestos.addRow(new Object[]{numero(r[0]),importe(r[1]),importe(r[2]),importe(r[3])});
-            }
-            cargarAdjuntos();}
-            catch(SQLException ex){JOptionPane.showMessageDialog(this,"Error consultando compra: "+ex.getMessage(),"Error",JOptionPane.ERROR_MESSAGE);}
+            JButton cerrar=boton("Cerrar",null,GRAY);cerrar.addActionListener(e->dispose());JPanel pie=new JPanel(new FlowLayout(FlowLayout.RIGHT));pie.setOpaque(false);pie.add(cerrar);root.add(pie,BorderLayout.SOUTH);
+            agregar.setEnabled(false);abrir.setEnabled(false);
+            JLabel progreso=texto("Consultando detalle de compra…",12,Font.PLAIN,MUTED);pie.add(progreso,0);
+            new SwingWorker<DetalleDatos,Void>(){
+                protected DetalleDatos doInBackground()throws Exception{
+                    List<Object[]> d=new ArrayList<>(),i=new ArrayList<>();
+                    for(Object[] r:dao.detalles(compra.id))d.add(new Object[]{r[1],r[9],r[8],r[2],numero(r[3]),numero(r[4]),numero(r[5]),importe(r[6]),importe(r[7]),r[0],r[10],r[11]==null?"—":numero(r[11]),r[12]==null?"—":numero(r[12])});
+                    String aviso=null;List<Object[]> a=List.of();boolean adjuntosOk=false;
+                    try{for(Object[] r:dao.impuestos(compra.id))i.add(new Object[]{numero(r[0]),importe(r[1]),importe(r[2]),importe(r[3])});}catch(SQLException ex){aviso="No se pudieron consultar impuestos: "+ex.getMessage();}
+                    try{a=dao.listarAdjuntos(compra.id);adjuntosOk=true;}catch(SQLException ex){aviso=(aviso==null?"":aviso+" | ")+"No se pudieron consultar adjuntos: "+ex.getMessage();}
+                    return new DetalleDatos(d,i,a,adjuntosOk,aviso);
+                }
+                protected void done(){if(!isDisplayable())return;try{
+                    DetalleDatos d=get();lote(detalles,d.detalles);lote(impuestos,d.impuestos);lote(adjuntos,d.adjuntos);
+                    progreso.setText(d.detalles.size()+" renglones · "+(d.adjuntosOk?d.adjuntos.size()+" adjuntos":"adjuntos no disponibles"));agregar.setEnabled(d.adjuntosOk);abrir.setEnabled(d.adjuntosOk);if(d.aviso!=null)JOptionPane.showMessageDialog(DialogoDetalleCompra.this,d.aviso,"Consulta incompleta",JOptionPane.WARNING_MESSAGE);
+                }catch(Exception ex){progreso.setText("No se pudo consultar el detalle");JOptionPane.showMessageDialog(DialogoDetalleCompra.this,"Error consultando compra: "+ex.getMessage(),"Error",JOptionPane.ERROR_MESSAGE);}}
+            }.execute();
         }
-        private void cargarAdjuntos(){try{adjuntos.setRowCount(0);for(Object[] r:dao.listarAdjuntos(compra.id))adjuntos.addRow(new Object[]{r[0],r[1],r[2],r[3]});}catch(SQLException ex){JOptionPane.showMessageDialog(this,"No se pudieron leer los adjuntos. Ejecutá primero el SQL de instalación.\n"+ex.getMessage());}}
+        private record DetalleDatos(List<Object[]> detalles,List<Object[]> impuestos,List<Object[]> adjuntos,boolean adjuntosOk,String aviso){}
+        private static void lote(DefaultTableModel m,List<Object[]> filas){
+          java.util.Vector<java.util.Vector> v=m.getDataVector();v.clear();for(Object[] r:filas)v.add(new java.util.Vector<>(Arrays.asList(r)));m.fireTableDataChanged();
+        }
+        private void cargarAdjuntos(){try{lote(adjuntos,dao.listarAdjuntos(compra.id));}catch(SQLException ex){JOptionPane.showMessageDialog(this,"No se pudieron leer los adjuntos. Ejecutá primero el SQL de instalación.\n"+ex.getMessage());}}
         private void adjuntar(){
             JFileChooser chooser=new JFileChooser();chooser.setDialogTitle("Seleccionar factura PDF o imagen");
             chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PDF, JPG, JPEG, PNG","pdf","jpg","jpeg","png"));

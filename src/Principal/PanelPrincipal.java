@@ -132,9 +132,7 @@ public class PanelPrincipal extends javax.swing.JFrame {
         //======================================================
         // PANTALLA INICIAL
         //======================================================
-        mostrarPanel(
-                new PanelDashboard()
-        );
+        mostrarInicio();
 
         panelDerecho.setVisible(false);
 
@@ -544,9 +542,7 @@ public class PanelPrincipal extends javax.swing.JFrame {
         //==========================================================
         btnInicio.addActionListener(e -> {
 
-            mostrarPanel(
-                    new PanelDashboard()
-            );
+            mostrarInicio();
 
         });
 
@@ -1019,6 +1015,17 @@ public class PanelPrincipal extends javax.swing.JFrame {
 
         panelContenido.repaint();
 
+    }
+
+    // Una vista por ventana/sesión; al volver se actualiza mediante SHOWING_CHANGED.
+    private PanelDashboard dashboard;
+    private void mostrarInicio() {
+        if (dashboard == null) dashboard = new PanelDashboard();
+        if (dashboard.getParent() == panelContenido) {
+            dashboard.actualizarDatos();
+            return;
+        }
+        mostrarPanel(dashboard);
     }
 
     public void mostrarPanel(JPanel panel) {

@@ -1,24 +1,25 @@
 package Dialogos;
-import Configuracion.conexion;
+
 import java.awt.*;
 import java.awt.print.*;
 import java.awt.geom.Rectangle2D;
-import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
-import javax.swing.table.*;
-import javax.swing.event.*;
+
+/** Diálogo RC64: nueva vista, mismo motor de etiquetas A4. */
 public final class DialogoEtiquetas extends JDialog {
- private final DefaultTableModel m=new DefaultTableModel(new String[]{"Imprimir","Artículo","Código a imprimir","Copias"},0){public Class<?> getColumnClass(int c){return c==0?Boolean.class:c==3?Integer.class:String.class;}public boolean isCellEditable(int r,int c){return c==0||c==3;}};
- private final JTable t=new JTable(m); private final TableRowSorter<DefaultTableModel> sorter=new TableRowSorter<>(m);
+ private final PanelEtiquetas.Modelo m;
+ private final JTable t;
  private record Etiqueta(String nombre,String codigo,String patron){}
- public DialogoEtiquetas(Window owner){super(owner,"Serena Soft | Etiquetas",ModalityType.APPLICATION_MODAL);setDefaultCloseOperation(DISPOSE_ON_CLOSE); JPanel root=new JPanel(new BorderLayout(10,10));root.setBorder(BorderFactory.createEmptyBorder(14,14,14,14));setContentPane(root);
- JLabel title=new JLabel("  IMPRESIÓN DE ETIQUETAS");title.setOpaque(true);title.setBackground(new Color(20,46,88));title.setForeground(Color.WHITE);title.setFont(new Font("SansSerif",Font.BOLD,21));title.setPreferredSize(new Dimension(0,50));JPanel top=new JPanel(new BorderLayout(8,8));top.add(title,BorderLayout.NORTH);JTextField buscar=new JTextField();top.add(new JLabel("Buscar artículo:"),BorderLayout.WEST);top.add(buscar);JCheckBox propios=new JCheckBox("Ocultar códigos numéricos comerciales",true);top.add(propios,BorderLayout.EAST);root.add(top,BorderLayout.NORTH);
- t.setRowSorter(sorter);t.setRowHeight(32);t.setFont(new Font("SansSerif",Font.PLAIN,14));t.getTableHeader().setPreferredSize(new Dimension(0,34));t.getColumnModel().getColumn(1).setPreferredWidth(360);t.getColumnModel().getColumn(0).setPreferredWidth(70);t.getColumnModel().getColumn(3).setPreferredWidth(65);t.putClientProperty("terminateEditOnFocusLost",true);root.add(new JScrollPane(t));
- Runnable aplicarFiltro=()->sorter.setRowFilter(new RowFilter<DefaultTableModel,Integer>(){public boolean include(Entry<? extends DefaultTableModel,? extends Integer> e){String c=e.getStringValue(2);return (!propios.isSelected()||!c.matches("[0-9]{8}|[0-9]{12,14}")) && (e.getStringValue(1)+" "+c).toLowerCase(java.util.Locale.ROOT).contains(buscar.getText().toLowerCase(java.util.Locale.ROOT));}});propios.addActionListener(e->aplicarFiltro.run());buscar.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){f();}public void removeUpdate(DocumentEvent e){f();}public void changedUpdate(DocumentEvent e){f();}void f(){aplicarFiltro.run();}});
- JPanel bottom=new JPanel(new BorderLayout());bottom.add(new JLabel("Seleccioná artículos y copias. Imprime códigos existentes, sin modificar el catálogo."),BorderLayout.NORTH);JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT));JButton all=new JButton("Marcar visibles"),none=new JButton("Desmarcar todos"),print=new JButton("Imprimir etiquetas A4"),close=new JButton("Cerrar");for(JButton b:new JButton[]{all,none,close,print})actions.add(b);bottom.add(actions,BorderLayout.SOUTH);root.add(bottom,BorderLayout.SOUTH);all.addActionListener(e->{for(int i=0;i<t.getRowCount();i++)m.setValueAt(true,t.convertRowIndexToModel(i),0);});none.addActionListener(e->{for(int i=0;i<m.getRowCount();i++)m.setValueAt(false,i,0);});close.addActionListener(e->dispose());print.addActionListener(e->imprimir());
- try(Connection c=conexion.getConexion();Statement q=c.createStatement();ResultSet r=q.executeQuery("SELECT nombre,COALESCE(NULLIF(TRIM(codigo_barra),''),codigo) FROM producto WHERE activo=1 AND COALESCE(NULLIF(TRIM(codigo_barra),''),codigo) NOT LIKE 'PDF-%' ORDER BY nombre")){while(r.next())m.addRow(new Object[]{false,r.getString(1),r.getString(2),1});}catch(SQLException ex){error(ex);print.setEnabled(false);}aplicarFiltro.run();setSize(900,570);setLocationRelativeTo(owner);}
+ public DialogoEtiquetas(Window owner){
+    super(owner,"Serena Soft | Etiquetas",ModalityType.APPLICATION_MODAL);
+    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+    setIconImages(util.ConfiguracionVisual.iconosVentana());
+    PanelEtiquetas vista=new PanelEtiquetas(PanelEtiquetas::consultar,this::imprimir,this::dispose);
+    m=vista.m;t=vista.t;setContentPane(vista);
+    setSize(940,650);setMinimumSize(new Dimension(760,520));setLocationRelativeTo(owner);
+ }
  private void imprimir(){try{if(t.isEditing()&&!t.getCellEditor().stopCellEditing())return;List<Etiqueta> lista=new ArrayList<>();for(int i=0;i<m.getRowCount();i++)if(Boolean.TRUE.equals(m.getValueAt(i,0))){String n=(String)m.getValueAt(i,1),c=(String)m.getValueAt(i,2);int copias=(Integer)m.getValueAt(i,3);if(copias<1||copias>1000||lista.size()+copias>10000)throw new IllegalArgumentException("Revisá cantidad de copias (1 a 1000 por artículo, máximo 10000).");String patron=DialogoNuevoArticulo.codificarCode128B(c);int mod=20;for(char x:patron.toCharArray())mod+=x-'0';if(mod>600)throw new IllegalArgumentException("Código demasiado largo para etiqueta: "+n);for(int j=0;j<copias;j++)lista.add(new Etiqueta(n,c,patron));}if(lista.isEmpty())throw new IllegalArgumentException("Seleccioná artículos.");PrinterJob job=PrinterJob.getPrinterJob();PageFormat pf=job.defaultPage();Paper paper=new Paper();paper.setSize(595.28,841.89);paper.setImageableArea(28,28,539.28,785.89);pf.setPaper(paper);job.setJobName("Serena Soft - Etiquetas");job.setPrintable((graphics,page,index)->{int cols=2,rows=(int)(page.getImageableHeight()/90),per=cols*rows;if(per<=0||index*per>=lista.size())return Printable.NO_SUCH_PAGE;Graphics2D g=(Graphics2D)graphics.create();try{g.translate(page.getImageableX(),page.getImageableY());double w=page.getImageableWidth()/cols;for(int k=0;k<per&&index*per+k<lista.size();k++){Etiqueta a=lista.get(index*per+k);double x=k%cols*w,y=k/cols*90;g.setColor(Color.LIGHT_GRAY);g.draw(new Rectangle2D.Double(x,y,w,90));g.setColor(Color.BLACK);g.setFont(new Font("SansSerif",Font.BOLD,10));String n=a.nombre;while(n.length()>1&&g.getFontMetrics().stringWidth(n)>w-16)n=n.substring(0,n.length()-1);g.drawString(n,(float)x+8,(float)y+15);int mod=20;for(char z:a.patron.toCharArray())mod+=z-'0';double u=(w-16)/mod,b=x+8+10*u;for(int j=0;j<a.patron.length();j++){double bw=(a.patron.charAt(j)-'0')*u;if(j%2==0)g.fill(new Rectangle2D.Double(b,y+22,bw,43));b+=bw;}g.setFont(new Font("Monospaced",Font.PLAIN,9));g.drawString(a.codigo,(float)(x+(w-g.getFontMetrics().stringWidth(a.codigo))/2),(float)y+78);}return Printable.PAGE_EXISTS;}finally{g.dispose();}},pf);if(job.printDialog())job.print();}catch(Exception ex){error(ex);}}
  private void error(Exception ex){JOptionPane.showMessageDialog(this,ex.getMessage(),"Etiquetas",JOptionPane.ERROR_MESSAGE);}
 }
